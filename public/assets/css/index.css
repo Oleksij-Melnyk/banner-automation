@@ -1,5 +1,5 @@
 body {
-  margin-right: 36px;
+  margin: 0px 20px;
   font-family: 'Inter', sans-serif;
   background: #ffffff;
   color: #000000;
@@ -24,6 +24,7 @@ body {
 
 .client-panel {
   width: 50%;
+  margin: 20px;
   display: flex;
   flex-direction: column;
   gap: 30px;
@@ -86,11 +87,13 @@ select {
   padding: 10px;
   width: 50%;
   box-sizing: border-box;
+  max-height: 400px;
 }
 
 select option {
   background-color: #F8F8FA;
   color: #828282;
+  padding: 10px;
 }
 
 select option:checked {
@@ -101,6 +104,25 @@ select option:checked {
 select option:hover {
   background-color: #cccccc;
   color: #000000;
+}
+
+/* Стили для выпадающего списка */
+select::-webkit-scrollbar {
+  width: 8px;
+}
+
+select::-webkit-scrollbar-track {
+  background: #f1f1f1;
+  border-radius: 10px;
+}
+
+select::-webkit-scrollbar-thumb {
+  background: #888;
+  border-radius: 10px;
+}
+
+select::-webkit-scrollbar-thumb:hover {
+  background: #555;
 }
 
 .preview-panel {
@@ -120,6 +142,7 @@ canvas {
   border-radius: 15px;
   max-width: 100%;
   height: auto;
+  display: block;
 }
 
 button {
@@ -153,30 +176,6 @@ button:hover {
   width: auto;
 }
 
-.login-wrapper {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 999; 
-}
-
-.login-wrapper button {
-  padding: 8px 16px;
-  background-color: #BF1BE4;
-  color: #fff;
-  border: none;
-  border-radius: 8px;
-  cursor: pointer;
-  width: 127px;
-}
-
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  background-color: inherit;
-  background: inherit;
-  color: #fff;
-}
-
 .display-mode-selector {
   display: flex;
   flex-direction: column;
@@ -207,10 +206,6 @@ input[type="number"]::-webkit-outer-spin-button {
   height: 42px;
 }
 
-.display-mode-button .icon-rect {
-  fill: #C9C9C9; 
-}
-
 .display-mode-button.selected .icon-rect {
   fill: #C2D715;
 }
@@ -227,12 +222,6 @@ input[type="number"]::-webkit-outer-spin-button {
   box-sizing: border-box;
 }
 
-#canvas {
-  display: block; /* Remove extra space below the canvas */
-  max-width: 100%;
-  height: auto;
-}
-
 #galleryContainer {
   display: none; /* Hidden by default */
   justify-content: flex-start;
@@ -242,6 +231,8 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 
 .gallery-item-wrapper {
+  position: relative;
+  cursor: pointer;
   padding: 12px;
   border: 1px solid #C1C1C1; 
   border-radius: 30px;
@@ -280,5 +271,32 @@ input[type="number"]::-webkit-outer-spin-button {
 .login-button-container {
   display: flex;
   justify-content: flex-end;
+  margin: 20px 0px;
   width: 100%;
+}
+
+.gallery-item-wrapper .check-icon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  z-index: 2;
+  display: none;
+}
+
+.gallery-item-wrapper.selected .check-icon {
+  display: block;
+}
+
+.gallery-item-wrapper.selected::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(128, 128, 128, 0.3);
+  z-index: 1;
+  border-radius: 30px;
 }

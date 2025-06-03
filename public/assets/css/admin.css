@@ -48,7 +48,6 @@ h1, h2 {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-bottom: 15px;
 }
 
 input[type="text"],
@@ -157,7 +156,7 @@ canvas {
 .template-list {
   width: 240px;
   background: #F8F8FA;
-  padding: 20px;
+  padding: 20px 20px 10px 20px;
   display: flex;
   flex-direction: column;
   align-self: stretch;
@@ -186,7 +185,7 @@ canvas {
   justify-content: space-between;
 }
 
-.template-item.active {
+.template-item.selected {
   background: #E0F1ED;
 }
 
@@ -348,21 +347,21 @@ canvas {
   width: 40.8px;
   height: 40.8px;
   padding: 0;
-  background: url('assets/default_add_button.svg') center/contain no-repeat;
+  background: url('../images/default_add_button.svg') center/contain no-repeat;
   border: none;
   border-radius: 8px;
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
-  transition: opacity 0.2s ease-in-out;
+  transition: all 0.2s ease;
 }
 
 .add-button:hover {
   opacity: 0.8;
 }
 
-.add-button.active-button {
-  background: url('assets/selected_add_button.svg') center/contain no-repeat;
+.add-button.selected {
+  background: url('../images/selected_add_button.svg') center/contain no-repeat;
 }
 
 .form-separator {
@@ -433,12 +432,13 @@ canvas {
 }
 
 .modal-content {
-  background: #222;
-  color: #fff;
+  background: #FFFFFF;
+  color: #06231E;
   padding: 30px 40px;
   border-radius: 8px;
   text-align: center;
-  min-width: 300px;
+  width: 300px;
+  height: 150px;
 }
 
 .modal-actions {
@@ -449,21 +449,23 @@ canvas {
 }
 
 .modal-confirm {
-  background: #4F5900;
+  background: #063730;
   color: #fff;
+  width: 123px;
   border: none;
-  border-radius: 4px;
-  padding: 8px 24px;
+  border-radius: 8px;
+  padding: 8px 20px;
   font-size: 16px;
   cursor: pointer;
 }
 
 .modal-cancel {
-  background: #b80000;
-  color: #fff;
+  background: #C9D7E3;
+  color: #1F2022;
+  width: 123px;
   border: none;
-  border-radius: 4px;
-  padding: 8px 24px;
+  border-radius: 8px;
+  padding: 8px 20px;
   font-size: 16px;
   cursor: pointer;
 }
@@ -525,11 +527,52 @@ canvas {
 }
 
 .upload-to-client-btn {
-  background: #063730;
+  background-color: #4CAF50;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  cursor: pointer;
+  transition: background-color 0.3s;
 }
 
-.upload-to-client-btn:hover {
-  background: #3a3a3a;
+.upload-to-client-btn.active {
+  background-color: #f44336;
+}
+
+.template-item.client-access {
+  border-left: 4px solid #4CAF50;
+}
+
+.template-name-container {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.template-name-wrapper {
+  flex: 1;
+  position: relative;
+}
+
+.template-name-display {
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+#templateName {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  min-height: 53.6px;
+}
+
+.add-button {
+  flex-shrink: 0;
 }
 
 input[type="number"]::-webkit-inner-spin-button,

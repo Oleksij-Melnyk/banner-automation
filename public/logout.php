@@ -1,6 +1,6 @@
 <?php
-session_start();
-session_destroy();
+require __DIR__ . '/auth.php';
+clearAdminSession();
 header('Location: index.php');
 exit;
 ?>
