@@ -8,8 +8,9 @@ Dotenv::createImmutable(dirname(__DIR__))->load();
 
 $url = parse_url($_ENV['DATABASE_URL']);
 if ($url === false || !isset($url['scheme'], $url['host'], $url['path'])) {
-    fwrite(STDERR, "Invalid DATABASE_URL\n");
-    exit(1);
+    error_log("Invalid DATABASE_URL");
+    http_response_code(500);
+    exit;
 }
 $host = $url['host'];
 $port = $url['port'] ?? 5432;
@@ -24,8 +25,9 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
 } catch (PDOException $e) {
-    fwrite(STDERR, "DB Connection failed: " . $e->getMessage() . "\n");
-    exit(1);
+    error_log("DB Connection failed: " . $e->getMessage());
+    http_response_code(500);
+    exit;
 }
 
 $s3 = new S3Client([
