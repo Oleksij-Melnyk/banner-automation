@@ -1,36 +1,41 @@
 (function() {
-  // Select first template if available
-  function selectFirstTemplate() {
-    const firstTemplate = document.querySelector('.template-item');
-    if (firstTemplate) {
-      const templateId = parseInt(firstTemplate.dataset.id);
-      if (!isNaN(templateId)) {
-        loadTemplateData(templateId);
-      }
-    }
-  }
+  let image = new Image();
+  image.crossOrigin = 'anonymous';
 
-  // Wait for DOM and data to be fully loaded
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', selectFirstTemplate);
-  } else {
-    selectFirstTemplate();
-  }
+  let rect = {
+    x: 0,
+    y: 0,
+    width: 450,
+    height: 100,
+    fill: 'rgba(255,0,0,0.7)'
+  };
 
-  const fileInput   = document.getElementById('custom_image');
-  const textInput   = document.getElementById('textInput');
-  const sizeInput   = document.getElementById('text_size');
-  const angleInput  = document.getElementById('skew_angle');
+  let geoList = [];
+  let currencyList = [];
+  let countryCurrency = {};
+  let selectedTemplateId = null;
+  let templateToDelete = null;
+  let currentImageIndex = 0;
+  let isDragging = false;
+  let dragOffset = { x: 0, y: 0 };
+
+  // Get DOM elements
+  const fileInput = document.getElementById('custom_image');
+  const textInput = document.getElementById('textInput');
+  const sizeInput = document.getElementById('text_size');
+  const angleInput = document.getElementById('skew_angle');
   const alignSelect = document.getElementById('text_alignment');
-  const colorInput  = document.getElementById('text_color');
-  const posXInput   = document.getElementById('position_x');
-  const posYInput   = document.getElementById('position_y');
-  const canvasEl    = document.getElementById('canvas');
-  const ctx         = canvasEl.getContext('2d');
+  const colorInput = document.getElementById('text_color');
+  const posXInput = document.getElementById('position_x');
+  const posYInput = document.getElementById('position_y');
+  const canvasEl = document.getElementById('canvas');
+  const ctx = canvasEl ? canvasEl.getContext('2d') : null;
   const colorPreview = document.getElementById('colorPreview');
   const templateList = document.getElementById('templateList');
   const addTemplateBtn = document.getElementById('addTemplateBtn');
   const geoSelect = document.getElementById('geoSelect');
+  const geoSelectDisplay = document.getElementById('geoSelectDisplay');
+  const geoSelectOptions = document.getElementById('geoSelectOptions');
   const currencySelect = document.getElementById('currencySelect');
   const addGeoBtn = document.getElementById('addGeoBtn');
   const addCurrencyBtn = document.getElementById('addCurrencyBtn');
@@ -45,22 +50,154 @@
   const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
   const uploadToClientBtn = document.getElementById('uploadToClientBtn');
 
-  let geoList = Array.isArray(config.geo_list) ? [...config.geo_list] : [];
-  let currencyList = Array.isArray(config.currency_list) ? [...config.currency_list] : [];
-  let countryCurrency = {};
-  let selectedTemplateId = null;
-  let currentImageUrl = null;
-  let templateToDelete = null;
+  // Initialize geoList and currencyList from config if available
+  if (Array.isArray(config.geo_list)) {
+    geoList = [...config.geo_list];
+  }
+  if (Array.isArray(config.currency_list)) {
+    currencyList = [...config.currency_list];
+  }
+
+  // Initialize custom dropdown functionality only if elements exist
+  if (geoSelectDisplay && geoSelectOptions) {
+    geoSelectDisplay.addEventListener('click', function(e) {
+      e.stopPropagation();
+      geoSelectOptions.classList.toggle('select-hide');
+      if (!geoSelectOptions.classList.contains('select-hide')) {
+        geoSelectDisplay.classList.add('active');
+        const items = geoSelectOptions.querySelectorAll('.select-item');
+        items.forEach(item => {
+          if (geoSelect && geoSelect.value === item.dataset.value) {
+            item.classList.add('selected-geo');
+          } else {
+            item.classList.remove('selected-geo');
+          }
+        });
+      } else {
+        geoSelectDisplay.classList.remove('active');
+      }
+    });
+
+    document.addEventListener('click', function(e) {
+      if (!geoSelectDisplay.contains(e.target) && !geoSelectOptions.contains(e.target)) {
+        geoSelectOptions.classList.add('select-hide');
+        geoSelectDisplay.classList.remove('active');
+      }
+    });
+
+    geoSelectOptions.addEventListener('click', function(e) {
+      const selectItem = e.target.closest('.select-item');
+      if (!selectItem) return;
+
+      const value = selectItem.dataset.value;
+      if (geoSelect) geoSelect.value = value;
+      geoSelectDisplay.textContent = value;
+      geoSelectOptions.classList.add('select-hide');
+
+      // Highlight selected geo after selection
+      const items = geoSelectOptions.querySelectorAll('.select-item');
+      items.forEach(item => {
+        if (geoSelect && geoSelect.value === item.dataset.value) {
+          item.classList.add('selected-geo');
+        } else {
+          item.classList.remove('selected-geo');
+        }
+      });
+
+      // Trigger change event to update image
+      if (geoSelect) {
+        const event = new Event('change');
+        geoSelect.dispatchEvent(event);
+      }
+    });
+  }
+
+  // Select first template if available
+  function selectFirstTemplate() {
+    const firstTemplate = document.querySelector('.template-item');
+    if (firstTemplate) {
+      const templateId = parseInt(firstTemplate.dataset.id);
+      if (!isNaN(templateId)) {
+        loadTemplateData(templateId);
+      }
+    }
+  }
+
+  // Wait for DOM and data to be fully loaded
+  function restoreTemplateState() {
+    const lastTemplateId = sessionStorage.getItem('selectedTemplateId');
+    const lastImageIndex = sessionStorage.getItem('selectedImageIndex');
+    
+    if (lastTemplateId && window.templates && Array.isArray(window.templates)) {
+      const templateId = parseInt(lastTemplateId, 10);
+      const templateExists = window.templates.some(t => t.id === templateId);
+      
+      if (templateExists) {
+        loadTemplateData(templateId);
+        
+        // Restore specific image if index is saved
+        if (lastImageIndex !== null) {
+          const imageIndex = parseInt(lastImageIndex, 10);
+          const template = window.templates.find(t => t.id === templateId);
+          if (template && template.images && template.images.length > imageIndex) {
+            setTimeout(() => {
+              navigateToImage(imageIndex);
+            }, 200); // Small delay to ensure template is fully loaded
+          }
+        }
+        return;
+      }
+    }
+    selectFirstTemplate();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      // Wait a bit for window.templates to be available
+      setTimeout(restoreTemplateState, 100);
+    });
+  } else {
+    // If DOM is already loaded, wait for templates
+    if (window.templates && Array.isArray(window.templates)) {
+      restoreTemplateState();
+    } else {
+      // Wait for templates to be loaded
+      setTimeout(restoreTemplateState, 100);
+    }
+  }
 
   function renderGeoList() {
-    geoSelect.innerHTML = '';
+    if (!geoSelectOptions) return;
+    
+    geoSelectOptions.innerHTML = '';
     geoList.forEach(val => {
-      const option = document.createElement('option');
-      option.value = val;
-      option.textContent = val;
-      geoSelect.appendChild(option);
+      const div = document.createElement('div');
+      div.className = 'select-item';
+      div.dataset.value = val;
+      div.innerHTML = `
+        <span>${val}</span>
+        <button type="button" class="clear-geo-btn">
+          <img src="assets/images/clear.svg" alt="clear">
+        </button>
+      `;
+      // Highlight selected geo
+      if (geoSelect && geoSelect.value === val) {
+        div.classList.add('selected-geo');
+      }
+      geoSelectOptions.appendChild(div);
     });
-    geoListInput.value = JSON.stringify(geoList);
+    
+    if (geoListInput) {
+      geoListInput.value = JSON.stringify(geoList);
+    }
+    
+    if (geoSelectDisplay) {
+      if (geoSelect && geoSelect.value) {
+        geoSelectDisplay.textContent = geoSelect.value;
+      } else {
+        geoSelectDisplay.textContent = 'Выберите гео';
+      }
+    }
   }
 
   function renderCurrencyList() {
@@ -90,13 +227,9 @@
   }
 
   function loadTemplateData(templateId) {
+    sessionStorage.setItem('selectedTemplateId', templateId);
     const template = window.templates.find(t => t.id === templateId);
     if (!template) return;
-
-    console.log('Template data:', template);
-    console.log('Geo list type:', typeof template.geo_list, 'value:', template.geo_list);
-    console.log('Currency list type:', typeof template.currency_list, 'value:', template.currency_list);
-
     selectedTemplateId = templateId;
     document.querySelectorAll('.template-item').forEach(item => {
       item.classList.toggle('selected', item.dataset.id === String(templateId));
@@ -107,65 +240,51 @@
     templateName.value = template.template_name;
     templateNameDisplay.textContent = template.template_name;
     document.getElementById('directionSelect').value = template.direction;
-    sizeInput.value = template.text_size;
-    angleInput.value = template.skew_angle;
-    alignSelect.value = template.text_alignment;
-    colorInput.value = template.text_color.replace('#', '');
-    posXInput.value = template.position_x;
-    posYInput.value = template.position_y;
 
-    try {
-      if (Array.isArray(template.geo_list)) {
-        geoList = template.geo_list.map(item => item.replace(/^"|"$/g, ''));
-      } else if (typeof template.geo_list === 'string') {
-        const cleanStr = template.geo_list.replace(/[{}]/g, '').trim();
-        geoList = cleanStr ? cleanStr.split(',').map(item => item.trim().replace(/^"|"$/g, '')) : [];
-      } else {
-        geoList = [];
+    // Parse images if it's a string
+    if (typeof template.images === 'string') {
+      try {
+        const outerStr = template.images.replace(/^{|}$/g, '');
+        const items = outerStr.split('","').map(item => {
+          const cleanItem = item
+            .replace(/^"|"$/g, '')
+            .replace(/\\"/g, '"')
+            .replace(/\s*:\s*/g, ':')
+            .replace(/\s*,\s*/g, ',');
+          return JSON.parse(cleanItem);
+        });
+        template.images = items;
+      } catch (e) {
+        template.images = [];
       }
-
-      if (Array.isArray(template.currency_list)) {
-        currencyList = template.currency_list;
-      } else if (typeof template.currency_list === 'string') {
-        const cleanStr = template.currency_list.replace(/[{}]/g, '').trim();
-        currencyList = cleanStr ? cleanStr.split(',').map(item => item.trim()) : [];
-      } else {
-        currencyList = [];
-      }
-
-      console.log('Processed geo list:', geoList);
-      console.log('Processed currency list:', currencyList);
-    } catch (error) {
-      console.error('Error processing lists:', error);
-      geoList = [];
-      currencyList = [];
     }
 
+    // Update geo and currency lists
+    geoList = template.geo_list || [];
+    currencyList = template.currency_list || [];
     renderGeoList();
     renderCurrencyList();
-    updateColorPreview();
 
-    if (template.image_url && template.image_url !== 'tmp') {
-      console.log('Loading image for template:', template.image_url);
-      currentImageUrl = template.image_url;
-      loadImage(template.image_url)
-        .then(loadedImage => {
-          console.log('Image loaded, updating canvas');
-          image = loadedImage;
-          draw();
-        })
-        .catch(error => {
-          console.error('Failed to load image:', error);
-          ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-        });
-    } else {
-      console.log('No image URL provided for template');
-      currentImageUrl = null;
-      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    // Determine initial image to display based on geo/currency or default to first
+    const currentGeo = geoSelect.value;
+    const currentCurrency = currencySelect.value;
+    let initialImageIndex = 0;
+
+    if (template.images && Array.isArray(template.images) && template.images.length > 0) {
+      const matchingImageIndex = template.images.findIndex(img =>
+        img.geo === currentGeo && img.currency === currentCurrency
+      );
+      if (matchingImageIndex !== -1) {
+        initialImageIndex = matchingImageIndex;
+      }
     }
-    rect.x = template.position_x;
-    rect.y = template.position_y;
-    draw();
+    currentImageIndex = initialImageIndex;
+
+    renderImageNavigationButtons(template.images, currentImageIndex);
+    displayImageSettings(template.images[currentImageIndex] || null);
+    
+    // Save current image index
+    sessionStorage.setItem('selectedImageIndex', currentImageIndex);
   }
 
   templateList.addEventListener('click', function(e) {
@@ -199,13 +318,6 @@
     const newStatus = !template.client_access;
     const action = newStatus ? 'enable_client_access' : 'disable_client_access';
 
-    console.log('Toggling client access:', {
-      templateId: selectedTemplateId,
-      currentStatus: template.client_access,
-      newStatus: newStatus,
-      action: action
-    });
-
     fetch('admin.php', {
       method: 'POST',
       headers: {
@@ -227,7 +339,6 @@
         if (templateElement) {
           templateElement.classList.toggle('client-access', newStatus);
         }
-        alert(newStatus ? 'Шаблон доступен клиенту' : 'Шаблон недоступен клиенту');
       } else {
         throw new Error(data.error || 'Unknown error occurred');
       }
@@ -266,7 +377,6 @@
   });
 
   addTemplateNameBtn.addEventListener('click', () => {
-    const templateNameWrapper = document.querySelector('.template-name-wrapper');
     const templateNameDisplay = document.getElementById('templateNameDisplay');
     const templateName = document.getElementById('templateName');
 
@@ -311,12 +421,124 @@
   });
 
   addGeoBtn.addEventListener('click', () => {
-    geoSelect.style.display = 'none';
-    geoInput.style.display = 'block';
-    geoInput.value = '';
-    geoInput.focus();
-    geoSuggestions.style.display = 'none';
+    // Hide dropdown and show input
+    const customSelect = geoSelectDisplay.closest('.custom-select');
+    if (customSelect) customSelect.classList.add('hidden');
+    if (geoSelectOptions) geoSelectOptions.classList.add('select-hide');
+    const inputWithButton = document.querySelector('.input-with-button');
+    if (inputWithButton) {
+      inputWithButton.style.display = 'block';
+    }
+    if (geoInput) {
+      geoInput.style.display = 'block';
+      geoInput.value = '';
+      geoInput.focus();
+    }
+    const geoDoneBtn = document.getElementById('geoDoneBtn');
+    if (geoDoneBtn) {
+      geoDoneBtn.style.display = 'block';
+    }
+    if (geoSuggestions) {
+      geoSuggestions.style.display = 'none';
+    }
     addGeoBtn.classList.add('selected');
+  });
+
+  // Add click handler for the done button
+  const geoDoneBtn = document.getElementById('geoDoneBtn');
+  if (geoDoneBtn) {
+    geoDoneBtn.addEventListener('click', () => {
+      if (!geoInput) return;
+      const newGeo = geoInput.value.trim().toUpperCase();
+      if (!newGeo) return;
+
+      // Add new geo to the list if it doesn't exist
+      if (!geoList.includes(newGeo)) {
+        geoList.push(newGeo);
+        renderGeoList();
+      }
+
+      // Select the new geo in the dropdown
+      if (geoSelect) geoSelect.value = newGeo;
+      if (geoSelectDisplay) {
+        geoSelectDisplay.textContent = newGeo;
+        geoSelectDisplay.classList.remove('hidden');
+      }
+
+      // Hide input and show dropdown
+      geoInput.style.display = 'none';
+      geoDoneBtn.style.display = 'none';
+      const inputWithButton = document.querySelector('.input-with-button');
+      if (inputWithButton) {
+        inputWithButton.style.display = 'none';
+      }
+      const customSelect = document.querySelector('.custom-select');
+      if (customSelect) customSelect.classList.remove('hidden');
+      if (geoSuggestions) {
+        geoSuggestions.style.display = 'none';
+      }
+      addGeoBtn.classList.remove('selected');
+    });
+  }
+
+  // Add click handlers for suggestions
+  if (geoSuggestions) {
+    geoSuggestions.addEventListener('mousedown', function(e) {
+      if (!e.target.classList.contains('autocomplete-suggestion')) return;
+      const country = e.target.textContent;
+      
+      // Add new geo to the list if it doesn't exist
+      if (!geoList.includes(country)) {
+        geoList.push(country);
+        renderGeoList();
+      }
+
+      // Select the new geo in the dropdown
+      if (geoSelect) geoSelect.value = country;
+      if (geoSelectDisplay) {
+        geoSelectDisplay.textContent = country;
+        geoSelectDisplay.classList.remove('hidden');
+      }
+      
+      const currency = countryCurrency[country];
+      if (currency && !currencyList.includes(currency)) {
+        currencyList.push(currency);
+        renderCurrencyList();
+        if (currencySelect) currencySelect.value = currency;
+      }
+      
+      // Hide input and show dropdown
+      if (geoInput) geoInput.style.display = 'none';
+      geoSuggestions.style.display = 'none';
+      const inputWithButton = document.querySelector('.input-with-button');
+      if (inputWithButton) {
+        inputWithButton.style.display = 'none';
+      }
+      const customSelect = document.querySelector('.custom-select');
+      if (customSelect) customSelect.classList.remove('hidden');
+      addGeoBtn.classList.remove('selected');
+    });
+  }
+
+  // Add document click handler to close input when clicking outside
+  document.addEventListener('click', function(e) {
+    const geoContainer = document.querySelector('.form-group:has(#geoInput)');
+    if (geoInput && geoInput.style.display === 'block' && 
+        !geoContainer.contains(e.target) && 
+        e.target !== addGeoBtn) {
+      // Hide input and show dropdown
+      geoInput.style.display = 'none';
+      const geoDoneBtn = document.getElementById('geoDoneBtn');
+      if (geoDoneBtn) geoDoneBtn.style.display = 'none';
+      const inputWithButton = document.querySelector('.input-with-button');
+      if (inputWithButton) inputWithButton.style.display = 'none';
+      const customSelect = document.querySelector('.custom-select');
+      if (customSelect) customSelect.classList.remove('hidden');
+      if (geoSuggestions) {
+        geoSuggestions.style.display = 'none';
+      }
+      addGeoBtn.classList.remove('selected');
+    }
   });
 
   addCurrencyBtn.addEventListener('click', () => {
@@ -326,18 +548,6 @@
     currencyInput.focus();
     currencySuggestions.style.display = 'none';
     addCurrencyBtn.classList.add('selected');
-  });
-
-  document.addEventListener('click', function(e) {
-    const geoContainer = document.querySelector('.form-group:has(#geoInput)');
-    if (geoInput.style.display === 'block' && 
-        !geoContainer.contains(e.target) && 
-        e.target !== addGeoBtn) {
-      geoInput.style.display = 'none';
-      geoSelect.style.display = 'block';
-      geoSuggestions.style.display = 'none';
-      addGeoBtn.classList.remove('selected');
-    }
   });
 
   document.addEventListener('click', function(e) {
@@ -376,24 +586,25 @@
   geoInput.addEventListener('input', function(e) {
     const val = this.value.trim();
     if (!val) {
-      geoSuggestions.style.display = 'none';
-      return;
+        geoSuggestions.style.display = 'none';
+        return;
     }
 
     fetch(`admin.php?action=get_countries&search=${encodeURIComponent(val)}`)
       .then(res => res.json())
       .then(data => {
+        
         if (data.length === 0) {
           geoSuggestions.style.display = 'none';
           return;
         }
 
         data.forEach(item => {
-          countryCurrency[item.country] = item.currency;
+          countryCurrency[item.country_code] = item.currency;
         });
 
         const matches = data
-          .map(item => item.country)
+          .map(item => item.country_code)
           .filter(country => !geoList.includes(country));
 
         if (matches.length === 0) {
@@ -412,30 +623,6 @@
       });
   });
 
-  geoSuggestions.addEventListener('mousedown', function(e) {
-    if (!e.target.classList.contains('autocomplete-suggestion')) return;
-    const country = e.target.textContent;
-    geoList.push(country);
-    renderGeoList();
-    geoSelect.value = country;
-    geoListInput.value = JSON.stringify(geoList);
-    
-    const currency = countryCurrency[country];
-    if (currency && !currencyList.includes(currency)) {
-      currencyList.push(currency);
-      renderCurrencyList();
-      currencySelect.value = currency;
-      currencyListInput.value = JSON.stringify(currencyList);
-    }
-    
-    document.getElementById('geo_list').value = JSON.stringify(geoList);
-    document.getElementById('currency_list').value = JSON.stringify(currencyList);
-    
-    geoInput.style.display = 'none';
-    geoSuggestions.style.display = 'none';
-    geoSelect.style.display = 'block';
-  });
-
   currencyInput.addEventListener('input', function(e) {
     const val = this.value.trim().toUpperCase();
     if (!val) {
@@ -443,7 +630,10 @@
       return;
     }
 
+    // Get all unique currencies from countryCurrency mapping
     const currencies = [...new Set(Object.values(countryCurrency))];
+    
+    // Filter currencies that start with the input value and aren't already in the list
     const matches = currencies.filter(
       c => c.startsWith(val) && !currencyList.includes(c)
     );
@@ -459,6 +649,83 @@
     currencySuggestions.style.display = 'block';
   });
 
+  // Add keyboard navigation for suggestions
+  geoInput.addEventListener('keydown', function(e) {
+    const suggestions = geoSuggestions.querySelectorAll('.autocomplete-suggestion');
+    const current = geoSuggestions.querySelector('.autocomplete-suggestion.selected');
+    let next;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!current) {
+        next = suggestions[0];
+      } else {
+        const currentIndex = Array.from(suggestions).indexOf(current);
+        next = suggestions[currentIndex + 1];
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (current) {
+        const currentIndex = Array.from(suggestions).indexOf(current);
+        next = suggestions[currentIndex - 1];
+      }
+    } else if (e.key === 'Enter' && current) {
+      e.preventDefault();
+      current.click();
+      return;
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      geoInput.style.display = 'none';
+      geoSuggestions.style.display = 'none';
+      geoSelect.style.display = 'block';
+      return;
+    }
+
+    if (next) {
+      if (current) current.classList.remove('selected');
+      next.classList.add('selected');
+      next.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
+  currencyInput.addEventListener('keydown', function(e) {
+    const suggestions = currencySuggestions.querySelectorAll('.autocomplete-suggestion');
+    const current = currencySuggestions.querySelector('.autocomplete-suggestion.selected');
+    let next;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (!current) {
+        next = suggestions[0];
+      } else {
+        const currentIndex = Array.from(suggestions).indexOf(current);
+        next = suggestions[currentIndex + 1];
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (current) {
+        const currentIndex = Array.from(suggestions).indexOf(current);
+        next = suggestions[currentIndex - 1];
+      }
+    } else if (e.key === 'Enter' && current) {
+      e.preventDefault();
+      current.click();
+      return;
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      currencyInput.style.display = 'none';
+      currencySuggestions.style.display = 'none';
+      currencySelect.style.display = 'block';
+      return;
+    }
+
+    if (next) {
+      if (current) current.classList.remove('selected');
+      next.classList.add('selected');
+      next.scrollIntoView({ block: 'nearest' });
+    }
+  });
+
   function updateColorPreview() {
     let hex = colorInput.value.replace(/[^0-9A-Fa-f]/g, '').toUpperCase().slice(0,6);
     colorInput.value = hex;
@@ -467,56 +734,6 @@
 
   colorInput.addEventListener('input', updateColorPreview);
   updateColorPreview();
-
-  let image = new Image();
-  image.crossOrigin = 'anonymous';
-
-  function loadImage(url) {
-    console.log('Attempting to load image from URL:', url);
-    return new Promise((resolve, reject) => {
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      
-      img.onload = () => {
-        console.log('Image loaded successfully directly');
-        resolve(img);
-      };
-      
-      img.onerror = (error) => {
-        console.error('Error loading image directly:', error);
-        const proxyUrl = `admin.php?action=get_image&url=${encodeURIComponent(decodeURIComponent(url))}`;
-        console.log('Attempting to load through proxy:', proxyUrl);
-        
-        const proxyImg = new Image();
-        proxyImg.crossOrigin = 'anonymous';
-        
-        proxyImg.onload = () => {
-          console.log('Image loaded successfully through proxy');
-          resolve(proxyImg);
-        };
-        
-        proxyImg.onerror = (proxyError) => {
-          console.error('Error loading image through proxy:', proxyError);
-          reject(proxyError);
-        };
-        
-        proxyImg.src = proxyUrl;
-      };
-      
-      img.src = url;
-    });
-  }
-
-  let rect = {
-    x: config.position_x || 0,
-    y: config.position_y || 0,
-    width: 450,
-    height: 100,
-    fill: 'rgba(255,0,0,0.7)'
-  };
-
-  let isDragging = false;
-  let dragOffset = { x: 0, y: 0 };
 
   function getScaleOffsets() {
     const cw    = canvasEl.width;
@@ -529,23 +746,23 @@
 
   function draw() {
     if (!image || !image.complete || !image.width) {
-      console.log('Image not ready for drawing');
       return;
     }
-    console.log('Drawing image');
     ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-    const { scale, offsetX, offsetY } = getScaleOffsets();
-    ctx.drawImage(image, offsetX, offsetY, image.width * scale, image.height * scale);
+    const { scale, offsetX, offsetY } = getScaleOffsets();    
+    const bgImage = new Image();
+    bgImage.src = canvasEl.style.backgroundImage.slice(4, -1).replace(/"/g, "");
+    ctx.drawImage(bgImage, offsetX, offsetY, image.width * scale, image.height * scale);
 
     let angle = parseFloat(angleInput.value);
     if (isNaN(angle)) {
       angle = (typeof config.skew_angle === 'number' ? config.skew_angle : 0);
     }
-    const radians  = angle * Math.PI / 180;
+    const radians = angle * Math.PI / 180;
     const skewValue = Math.tan(radians);
-    const centerX  = offsetX + rect.x * scale;
-    const centerY  = offsetY + rect.y * scale;
-
+    const centerX = offsetX + rect.x * scale;
+    const centerY = offsetY + rect.y * scale;
+    // Рисуем прямоугольник
     ctx.save();
     ctx.translate(centerX, centerY);
     ctx.transform(1, 0, skewValue, 1, 0, 0);
@@ -560,9 +777,9 @@
       ctx.translate(centerX, centerY);
       ctx.transform(1, 0, skewValue, 1, 0, 0);
       ctx.rotate(-radians);
-      ctx.font         = `900 italic ${(parseInt(sizeInput.value, 10) || config.text_size || 45) * scale}px Inter`;
-      ctx.fillStyle    = '#' + colorInput.value.trim();
-      ctx.textAlign    = alignSelect.value;
+      ctx.font = `900 italic ${(parseInt(sizeInput.value, 10) || config.text_size || 45) * scale}px Inter`;
+      ctx.fillStyle = '#' + colorInput.value.trim();
+      ctx.textAlign = alignSelect.value;
       ctx.textBaseline = 'middle';
 
       let textX;
@@ -618,38 +835,32 @@
   });
 
   image.onload = () => {
-    console.log('Image loaded successfully');
     posXInput.value = rect.x;
     posYInput.value = rect.y;
     if (!angleInput.value) angleInput.value = config.skew_angle || 0;
     requestAnimationFrame(draw);
   };
 
-  image.onerror = (e) => {
-    console.error('Error loading image:', e);
-  };
-
   fileInput.addEventListener('change', () => {
     const f = fileInput.files[0];
     if (!f) {
-      console.log('No file selected');
       return;
     }
-    console.log('File selected:', f.name, f.type, f.size);
     
     const reader = new FileReader();
     reader.onload = e => { 
-      console.log('File read successfully');
-      image.src = e.target.result;
+      const imageUrl = e.target.result;
+      image.src = imageUrl;
+      canvasEl.style.backgroundImage = `url(${imageUrl})`;
+      canvasEl.style.backgroundSize = 'contain';
+      canvasEl.style.backgroundPosition = 'center';
+      canvasEl.style.backgroundRepeat = 'no-repeat';
       rect.x = 500;
       rect.y = 500;
       posXInput.value = 500;
       posYInput.value = 500;
       draw();
       setTimeout(draw, 100);
-    };
-    reader.onerror = e => {
-      console.error('Error reading file:', e);
     };
     reader.readAsDataURL(f);
   });
@@ -665,54 +876,41 @@
   document.getElementById('configForm').addEventListener('submit', function(e) {
     e.preventDefault();
     
-    console.log('Form submission started');
-    console.log('Selected template ID:', selectedTemplateId);
-    console.log('Current image URL:', currentImageUrl);
-    console.log('File input files:', fileInput.files);
-    console.log('Geo list:', geoList);
-    console.log('Currency list:', currencyList);
-    
     const isNewTemplate = !selectedTemplateId;
     const hasNewImage = fileInput.files.length > 0;
-    const hasCurrentImage = !!currentImageUrl && currentImageUrl !== 'tmp';
-    
-    console.log('Is new template:', isNewTemplate);
-    console.log('Has new image:', hasNewImage);
-    console.log('Has current image:', hasCurrentImage);
     
     if (isNewTemplate && !hasNewImage) {
-        console.log('Validation failed: New template requires image');
         alert('Пожалуйста, загрузите изображение');
         return;
     }
-
     if (!templateName.value.trim()) {
-        console.log('Validation failed: Template name required');
         alert('Пожалуйста, введите название шаблона');
+        return;
+    }
+    if (!geoSelect.value) {
+        alert('Пожалуйста, выберите гео');
+        return;
+    }
+    if (!currencySelect.value) {
+        alert('Пожалуйста, выберите валюту');
         return;
     }
 
     const formData = new FormData(this);
     
     if (selectedTemplateId) {
-        console.log('Adding template_id to form data:', selectedTemplateId);
         formData.append('template_id', selectedTemplateId);
-        
-        if (!hasNewImage && hasCurrentImage) {
-            console.log('Adding current image URL to form data:', currentImageUrl);
-            formData.append('current_image_url', currentImageUrl);
-            
-            formData.delete('custom_image');
-        }
     }
 
-    formData.set('geo_list', JSON.stringify(geoList));
-    formData.set('currency_list', JSON.stringify(currencyList));
-    
-    console.log('FormData contents:');
-    for (let pair of formData.entries()) {
-        console.log(pair[0] + ': ' + (pair[1] instanceof File ? pair[1].name : pair[1]));
-    }
+    // Always add current settings to formData
+    formData.append('text_size', sizeInput.value);
+    formData.append('skew_angle', angleInput.value);
+    formData.append('text_alignment', alignSelect.value);
+    formData.append('text_color', colorInput.value);
+    formData.append('position_x', posXInput.value);
+    formData.append('position_y', posYInput.value);
+    formData.append('geo', geoSelect.value);
+    formData.append('currency', currencySelect.value);
     
     fetch('admin.php', {
         method: 'POST',
@@ -728,10 +926,7 @@
         return response.json();
     })
     .then(data => {
-        console.log('Server response:', data);
-        if (data.success) {
-            alert(selectedTemplateId ? 'Шаблон успешно обновлен!' : 'Шаблон успешно сохранен!');
-            
+        if (data.success) {            
             if (data.id) {
                 sessionStorage.setItem('selectedTemplateId', data.id);
             }
@@ -765,7 +960,6 @@
     })
     .then(data => {
       if (data.success) {
-        alert('Шаблон успешно удален!');
         window.location.reload();
       } else {
         throw new Error(data.error || 'Unknown error occurred');
@@ -788,4 +982,220 @@
       templateToDelete = null;
     }
   });
+
+  // Update geo and currency select event listeners
+  geoSelect.addEventListener('change', function() {
+    const template = window.templates.find(t => t.id === selectedTemplateId);
+    if (!template || !template.images) return;
+
+    const currentGeo = this.value;
+    const currentCurrency = currencySelect.value;
+
+    const matchingImageIndex = template.images.findIndex(img =>
+      img.geo === currentGeo && img.currency === currentCurrency
+    );
+
+    if (matchingImageIndex !== -1) {
+      navigateToImage(matchingImageIndex);
+    } else {
+      // If no matching image, display nothing and reset settings
+      displayImageSettings(null);
+      renderImageNavigationButtons(template.images, -1); // No active button
+    }
+  });
+
+  currencySelect.addEventListener('change', function() {
+    const template = window.templates.find(t => t.id === selectedTemplateId);
+    if (!template || !template.images) return;
+
+    const currentGeo = geoSelect.value;
+    const currentCurrency = this.value;
+
+    const matchingImageIndex = template.images.findIndex(img =>
+      img.geo === currentGeo && img.currency === currentCurrency
+    );
+
+    if (matchingImageIndex !== -1) {
+      navigateToImage(matchingImageIndex);
+    } else {
+      // If no matching image, display nothing and reset settings
+      displayImageSettings(null);
+      renderImageNavigationButtons(template.images, -1); // No active button
+    }
+  });
+
+  // Event listeners for navigation arrows
+  const leftArrowButton = document.querySelector('.left-button');
+  const rightArrowButton = document.querySelector('.right-button');
+
+  if (leftArrowButton) {
+    leftArrowButton.addEventListener('click', () => {
+      navigateToImage(currentImageIndex - 1);
+    });
+  }
+
+  if (rightArrowButton) {
+    rightArrowButton.addEventListener('click', () => {
+      navigateToImage(currentImageIndex + 1);
+    });
+  }
+
+  // Function to display image settings on canvas and form inputs
+  function displayImageSettings(imageObject) {
+    if (imageObject) {
+      sizeInput.value = imageObject.text_size;
+      angleInput.value = imageObject.skew_angle;
+      alignSelect.value = imageObject.text_alignment;
+      colorInput.value = imageObject.text_color.replace('#', '');
+      posXInput.value = imageObject.position_x;
+      posYInput.value = imageObject.position_y;
+      currentImageUrl = imageObject.image_url;
+
+      // Update geo and currency dropdowns
+      if (geoSelect) geoSelect.value = imageObject.geo || '';
+      if (currencySelect) currencySelect.value = imageObject.currency || '';
+      if (geoSelectDisplay) geoSelectDisplay.textContent = imageObject.geo || 'Выберите гео';
+
+      if (imageObject.image_url && imageObject.image_url !== 'tmp') {
+        canvasEl.style.backgroundImage = `url(${imageObject.image_url})`;
+        canvasEl.style.backgroundSize = 'contain';
+        canvasEl.style.backgroundPosition = 'center';
+        canvasEl.style.backgroundRepeat = 'no-repeat';
+        
+        image.width = 1000;
+        image.height = 1000;
+        
+        rect.x = imageObject.position_x;
+        rect.y = imageObject.position_y;
+        requestAnimationFrame(draw);
+      } else {
+        currentImageUrl = null;
+        canvasEl.style.backgroundImage = 'none';
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+      }
+    } else {
+      // Reset form if no image found
+      sizeInput.value = 45;
+      angleInput.value = 0;
+      alignSelect.value = 'center';
+      colorInput.value = '000000';
+      posXInput.value = 0;
+      posYInput.value = 0;
+      currentImageUrl = null;
+      canvasEl.style.backgroundImage = 'none';
+      ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    }
+    updateColorPreview();
+  }
+
+  // Function to render image navigation buttons
+  function renderImageNavigationButtons(images, activeIndex) {
+    const imageNavButtonsContainer = document.querySelector('.image-nav-buttons');
+    if (!imageNavButtonsContainer) return;
+    imageNavButtonsContainer.innerHTML = '';
+    if (!images || !Array.isArray(images) || images.length === 0) return;
+
+    const total = images.length;
+    const maxButtons = 5;
+    let start = 0;
+    let end = total;
+
+    if (total > maxButtons) {
+      if (activeIndex <= 2) {
+        start = 0;
+        end = maxButtons;
+      } else if (activeIndex >= total - 3) {
+        start = total - maxButtons;
+        end = total;
+      } else {
+        start = activeIndex - 2;
+        end = activeIndex + 3;
+      }
+    }
+
+    for (let i = start; i < end; i++) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.classList.add('image-nav-button');
+      if (i === activeIndex) {
+        button.classList.add('active');
+      }
+      button.textContent = i + 1;
+      button.dataset.index = i;
+      button.addEventListener('click', (e) => {
+        navigateToImage(parseInt(e.target.dataset.index));
+      });
+      imageNavButtonsContainer.appendChild(button);
+    }
+  }
+
+  // Function to navigate to a specific image by index
+  function navigateToImage(index) {
+    const template = window.templates.find(t => t.id === selectedTemplateId);
+    if (!template || !template.images || template.images.length === 0) {
+      return;
+    }
+
+    let newIndex = index;
+    if (newIndex < 0) {
+      newIndex = template.images.length - 1; // Wrap around to end
+    } else if (newIndex >= template.images.length) {
+      newIndex = 0; // Wrap around to beginning
+    }
+
+    currentImageIndex = newIndex;
+    displayImageSettings(template.images[currentImageIndex]);
+    renderImageNavigationButtons(template.images, currentImageIndex);
+    
+    // Save current image index
+    sessionStorage.setItem('selectedImageIndex', currentImageIndex);
+  }
+
+  // Делегирование событий для кнопок clear в дропдауне
+  if (geoSelectOptions) {
+    geoSelectOptions.addEventListener('click', function(e) {
+      if (e.target.closest('.clear-geo-btn')) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const geoItem = e.target.closest('.select-item');
+        const geo = geoItem.dataset.value;
+        const currencySelect = document.getElementById('currencySelect');
+        const currency = currencySelect ? currencySelect.value : '';
+
+        if (!geo || !currency) {
+          console.error('Geo or currency not found', {geo, currency});
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('action', 'delete_template_image');
+        formData.append('geo', geo);
+        formData.append('currency', currency);
+
+        fetch('admin.php', {
+          method: 'POST',
+          body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.success) {
+            location.reload();
+          } else {
+            console.error('Error deleting image:', data.error);
+            alert('Ошибка удаления: ' + data.error);
+          }
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          alert('Ошибка запроса: ' + error);
+        });
+      }
+    });
+  }
+
+  const customSelect = document.querySelector('.custom-select');
+  if (customSelect) customSelect.classList.remove('hidden');
+  const inputWithButton = document.querySelector('.input-with-button');
+  if (inputWithButton) inputWithButton.style.display = 'none';
 })();

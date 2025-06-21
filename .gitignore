@@ -1,3 +1,4 @@
 .env
 password.txt
 creative-generator-key.ppkvendor/
+vendor/

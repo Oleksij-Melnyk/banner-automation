@@ -12,75 +12,56 @@
   const manyImagesBtn = document.getElementById('manyImagesBtn');
   const canvasContainer = document.getElementById('canvasContainer');
   const galleryContainer = document.getElementById('galleryContainer');
-
-  let rectX = 0;
-  let rectY = 0;
-  let rectW = 450;
+  const selectAllBtn = document.querySelector('.select-all-btn');
+  const selectAllImg = selectAllBtn?.querySelector('img');
 
   let currentFontSize = 45;
-  let currentAngle = 0;
-  let currentAlign = 'center';
-  let currentColor = '#000000';
-  const fontWeight = 900;
 
   const image = new Image();
   image.crossOrigin = 'anonymous';
   image.onload = () => {
     if (sizeInput) sizeInput.value = currentFontSize;
-    drawCanvas();
+    const spinner = document.querySelector('.spinner');
+    if (spinner) {
+      spinner.style.display = 'none';
+    }
+  };
+  image.onerror = () => {
+    const spinner = document.querySelector('.spinner');
+    if (spinner) {
+      spinner.style.display = 'none';
+    }
   };
   image.src = '';
 
-  function getScaleOffsets() {
-    const cw = canvas.width;
-    const ch = canvas.height;
-    const scale = Math.min(cw / image.width, ch / image.height);
-    const w = image.width * scale;
-    const h = image.height * scale;
-    return { scale, ox: (cw - w) / 2, oy: (ch - h) / 2 };
-  }
+  let isSelectAllActive = false;
+  let currentTemplate = null;
 
-  function drawCanvas() {
-    if (!image.width) return;
-    const { scale, ox, oy } = getScaleOffsets();
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, ox, oy, image.width * scale, image.height * scale);
+  selectAllBtn?.addEventListener('click', function() {
+    isSelectAllActive = !isSelectAllActive;
+    const visibleWrappers = Array.from(galleryContainer.querySelectorAll('.gallery-item-wrapper'));
+    
+    visibleWrappers.forEach(wrapper => {
+      if (isSelectAllActive) {
+        wrapper.classList.add('selected');
+        if (!wrapper.querySelector('.check-icon')) {
+          const checkIcon = document.createElement('img');
+          checkIcon.src = 'assets/images/check_circle_outline.svg';
+          checkIcon.classList.add('check-icon');
+          wrapper.appendChild(checkIcon);
+        }
+      } else {
+        wrapper.classList.remove('selected');
+        const checkIcon = wrapper.querySelector('.check-icon');
+        if (checkIcon) {
+          checkIcon.remove();
+        }
+      }
+    });
 
-    const txt = textInput?.value.trim().toUpperCase() || '';
-    if (!txt) return;
-
-    const fs = parseInt(sizeInput?.value, 10);
-    if (!isNaN(fs)) currentFontSize = fs;
-    const ang = parseFloat(skewAngleInput?.value);
-    if (!isNaN(ang)) currentAngle = ang;
-
-    const rad = currentAngle * Math.PI / 180;
-    const skew = Math.tan(rad);
-    const cx = ox + rectX * scale;
-    const cy = oy + rectY * scale;
-
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.transform(1, 0, skew, 1, 0, 0);
-    ctx.rotate(-rad);
-
-    ctx.font = `${fontWeight} italic ${currentFontSize * scale}px Inter`;
-    ctx.fillStyle = currentColor;
-    ctx.textAlign = currentAlign;
-    ctx.textBaseline = 'middle';
-
-    let x0;
-    if (currentAlign === 'left') x0 = -rectW / 2 * scale;
-    else if (currentAlign === 'right') x0 = rectW / 2 * scale;
-    else x0 = 0;
-
-    ctx.fillText(txt, x0, 0);
-    ctx.restore();
-  }
-
-  textInput?.addEventListener('input', drawCanvas);
-  sizeInput?.addEventListener('input', drawCanvas);
-  skewAngleInput?.addEventListener('input', drawCanvas);
+    selectAllImg.src = isSelectAllActive ? 'assets/images/check_box.svg' : 'assets/images/check_box_outline_blank.svg';
+    updateDownloadButtonState();
+  });
 
   function selectDisplayMode(mode) {
     if (mode === 'one') {
@@ -88,6 +69,18 @@
       manyImagesBtn?.classList.remove('selected');
       canvasContainer.style.display = 'flex';
       galleryContainer.style.display = 'none';
+      downloadBtn.disabled = false;
+      isSelectAllActive = false;
+      if (selectAllImg) {
+        selectAllImg.src = 'assets/images/check_box_outline_blank.svg';
+      }
+      selectAllBtn.disabled = true;
+      selectAllBtn.style.opacity = '0.5';
+      selectAllBtn.style.cursor = 'not-allowed';
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      canvas.style.backgroundImage = '';
+      canvas.width = 1000;
+      canvas.height = 1000;
     } else if (mode === 'many') {
       manyImagesBtn?.classList.add('selected');
       oneImageBtn?.classList.remove('selected');
@@ -95,7 +88,16 @@
       galleryContainer.style.display = 'flex';
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       loadGalleryImages();
+      updateDownloadButtonState();
+      selectAllBtn.disabled = false;
+      selectAllBtn.style.opacity = '1';
+      selectAllBtn.style.cursor = 'pointer';
     }
+  }
+
+  function updateDownloadButtonState() {
+    const selectedImages = document.querySelectorAll('.gallery-item-wrapper.selected');
+    downloadBtn.disabled = selectedImages.length === 0;
   }
 
   function loadGalleryImages() {
@@ -106,14 +108,9 @@
     const selectedCurrency = currencySelect.value;
 
     const filteredTemplates = window.templates.filter(template => {
-      if (!selectedGeo && !selectedCurrency && !directionSelect.value) {
-        return true;
-      }
-
-      const hasGeo = !selectedGeo || (Array.isArray(template.geo_list) && template.geo_list.includes(selectedGeo));
-      const hasCurrency = !selectedCurrency || (Array.isArray(template.currency_list) && template.currency_list.includes(selectedCurrency));
+      const hasGeo = !selectedGeo || template.geo === selectedGeo;
+      const hasCurrency = !selectedCurrency || template.currency === selectedCurrency;
       const hasDirection = !directionSelect.value || template.direction === directionSelect.value;
-
       return hasGeo && hasCurrency && hasDirection;
     });
 
@@ -122,39 +119,34 @@
       wrapper.classList.add('gallery-item-wrapper');
       
       const img = document.createElement('img');
-      img.src = `index.php?action=get_image&url=${encodeURIComponent(template.image_url)}`;
+      img.src = template.image_url;
       img.alt = template.template_name || 'Template Image';
       img.setAttribute('data-template-id', template.id);
-      
+      img.setAttribute('data-image-id', template.image_id);
       
       img.addEventListener('click', function(e) {
         if (e.button === 0) {
           selectDisplayMode('one');
-          
-          image.src = `index.php?action=get_image&url=${encodeURIComponent(template.image_url)}`;
-          
-          if (template.text_size) {
-            currentFontSize = parseInt(template.text_size, 10);
-            if (sizeInput) sizeInput.value = currentFontSize;
+          const spinner = document.querySelector('.spinner');
+          if (spinner) {
+            spinner.style.display = 'block';
           }
-          
-          currentAngle = template.skew_angle !== undefined ? parseFloat(template.skew_angle) : 0;
-          if (skewAngleInput) skewAngleInput.value = currentAngle;
-          
-          if (template.text_alignment) {
-            currentAlign = template.text_alignment;
+          currentTemplate = template;
+          // Синхронизируем поле размера текста с шаблоном
+          if (sizeInput && template.text_size) {
+            sizeInput.value = template.text_size;
           }
-          if (template.text_color) {
-            currentColor = template.text_color;
+          // Автоматически устанавливаем гео и валюту из выбранной картинки
+          if (geoSelect && template.geo) {
+            geoSelect.value = template.geo;
           }
-          if (template.position_x) {
-            rectX = parseInt(template.position_x, 10);
+          if (currencySelect && template.currency) {
+            currencySelect.value = template.currency;
           }
-          if (template.position_y) {
-            rectY = parseInt(template.position_y, 10);
+          drawOneImage(currentTemplate);
+          if (spinner) {
+            spinner.style.display = 'none';
           }
-          
-          drawCanvas();
         }
       });
 
@@ -175,11 +167,13 @@
             checkIcon.remove();
           }
         }
+        updateDownloadButtonState();
       });
       
       wrapper.appendChild(img);
       galleryContainer.appendChild(wrapper);
     });
+    updateDownloadButtonState();
   }
 
   oneImageBtn?.addEventListener('click', () => selectDisplayMode('one'));
@@ -187,160 +181,227 @@
 
   selectDisplayMode('many');
 
-  downloadBtn?.addEventListener('click', async () => {
-    const promo = textInput.value.trim().toUpperCase() || 'PROMOCODE';
-    
-    const selectedImages = document.querySelectorAll('.gallery-item-wrapper.selected');
-    if (selectedImages.length > 0) {
-      try {
-        const zip = new JSZip();
-        
-        const processPromises = Array.from(selectedImages).map(async (wrapper) => {
-          const img = wrapper.querySelector('img');
-          const templateId = img.getAttribute('data-template-id');
-          const template = window.templates.find(t => t.id === parseInt(templateId, 10));
-          
-          if (!template) {
-            return;
-          }
+  function downloadImage() {
+    if (!canvas || !currentTemplate) return;
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = 1000;
+    tempCanvas.height = 1000;
+    const tempCtx = tempCanvas.getContext('2d');
+    const img = new Image();
+    img.onload = function() {
+      // Ресайзим картинку на 1000x1000
+      tempCtx.clearRect(0, 0, 1000, 1000);
+      tempCtx.drawImage(img, 0, 0, 1000, 1000);
+      // RECT параметры
+      const rect = {
+        x: currentTemplate.position_x || 0,
+        y: currentTemplate.position_y || 0,
+        width: 450,
+        height: 100,
+        fill: 'rgba(255,0,0,0.0)'
+      };
+      let angle = skewAngleInput ? parseFloat(skewAngleInput.value) : 0;
+      const radians = angle * Math.PI / 180;
+      const skewValue = Math.tan(radians);
+      const centerX = rect.x;
+      const centerY = rect.y;
+      // Рисуем прямоугольник
+      tempCtx.save();
+      tempCtx.translate(centerX, centerY);
+      tempCtx.transform(1, 0, skewValue, 1, 0, 0);
+      tempCtx.rotate(-radians);
+      tempCtx.fillStyle = rect.fill;
+      tempCtx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+      tempCtx.restore();
+      // Текст
+      const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+      if (txt) {
+        tempCtx.save();
+        tempCtx.translate(centerX, centerY);
+        tempCtx.transform(1, 0, skewValue, 1, 0, 0);
+        tempCtx.rotate(-radians);
+        let textColor = currentTemplate.text_color || '#000000';
+        if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+        // Приоритет: значение из sizeInput, иначе из currentTemplate, иначе 45
+        let fontSize = 45;
+        if (sizeInput && sizeInput.value) {
+          fontSize = parseInt(sizeInput.value, 10) || fontSize;
+        } else if (currentTemplate.text_size) {
+          fontSize = parseInt(currentTemplate.text_size, 10) || fontSize;
+        }
+        tempCtx.font = `900 italic ${fontSize}px Inter`;
+        tempCtx.fillStyle = textColor;
+        tempCtx.textAlign = currentTemplate.text_alignment || 'center';
+        tempCtx.textBaseline = 'middle';
+        let textX;
+        if (tempCtx.textAlign === 'left') {
+          textX = -rect.width/2;
+        } else if (tempCtx.textAlign === 'right') {
+          textX = rect.width/2;
+        } else {
+          textX = 0;
+        }
+        tempCtx.fillText(txt, textX, 0);
+        tempCtx.restore();
+      }
+      // Скачивание
+      const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
+      const cur = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'CUR';
+      const dir = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'DIR';
+      const filename = `${txt}_${geo}_${cur}_${dir}.png`;
+      const link = document.createElement('a');
+      link.download = filename;
+      link.href = tempCanvas.toDataURL('image/png');
+      link.click();
+    };
+    img.src = `index.php?action=get_image&url=${encodeURIComponent(currentTemplate.image_url)}`;
+  }
 
-          const canvas = document.createElement('canvas');
-          canvas.width = 1000;
-          canvas.height = 1000;
-          const ctx = canvas.getContext('2d');
-          
-          const image = new Image();
-          image.crossOrigin = 'anonymous';
-          
-          await new Promise((resolve, reject) => {
-            image.onload = resolve;
-            image.onerror = (e) => reject(new Error(`Failed to load image: ${e.message}`));
-            image.src = img.src;
-          });
-          
-          const scale = Math.min(canvas.width / image.width, canvas.height / image.height);
-          const w = image.width * scale;
-          const h = image.height * scale;
-          const ox = (canvas.width - w) / 2;
-          const oy = (canvas.height - h) / 2;
-          ctx.drawImage(image, ox, oy, w, h);
-          
-          if (promo) {
-            const rad = (template.skew_angle || 0) * Math.PI / 180;
-            const skew = Math.tan(rad);
-            const tx = ox + (template.position_x || 0) * scale;
-            const ty = oy + (template.position_y || 0) * scale;
-            
-            ctx.save();
-            ctx.translate(tx, ty);
-            ctx.transform(1, 0, skew, 1, 0, 0);
-            ctx.rotate(-rad);
-            
-            ctx.font = `900 italic ${(template.text_size || 45) * scale}px Inter`;
-            ctx.fillStyle = template.text_color || '#000000';
-            ctx.textAlign = template.text_alignment || 'center';
-            ctx.textBaseline = 'middle';
-            
-            let x0;
-            if (ctx.textAlign === 'left') x0 = -rectW/2 * scale;
-            else if (ctx.textAlign === 'right') x0 = rectW/2 * scale;
-            else x0 = 0;
-            
-            ctx.fillText(promo, x0, 0);
-            ctx.restore();
+  async function processInParallel(items, concurrencyLimit = 3) {
+    const results = [];
+    const chunks = [];
+    for (let i = 0; i < items.length; i += concurrencyLimit) {
+      chunks.push(items.slice(i, i + concurrencyLimit));
+    }
+    for (const chunk of chunks) {
+      const chunkPromises = chunk.map(async (item) => {
+        try {
+          const imgEl = item.querySelector('img');
+          if (!imgEl) {
+            console.error('Image element not found in selected item');
+            return null;
           }
-          
-          const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-          if (!blob) {
+          const imageId = imgEl.getAttribute('data-image-id');
+          const template = window.templates.find(t => t.image_id == imageId);
+          if (!template) {
+            console.error('Template not found for image ID:', imageId);
+            return null;
+          }
+          // Ресайзим картинку на 1000x1000
+          const tempCanvas = document.createElement('canvas');
+          tempCanvas.width = 1000;
+          tempCanvas.height = 1000;
+          const tempCtx = tempCanvas.getContext('2d');
+          const img = new Image();
+          await new Promise((resolve, reject) => {
+            img.onload = resolve;
+            img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
+            img.src = `index.php?action=get_image&url=${encodeURIComponent(template.image_url)}`;
+          });
+          tempCtx.clearRect(0, 0, 1000, 1000);
+          tempCtx.drawImage(img, 0, 0, 1000, 1000);
+          // RECT параметры
+          const rect = {
+            x: template.position_x || 0,
+            y: template.position_y || 0,
+            width: 450,
+            height: 100,
+            fill: 'rgba(255,0,0,0.0)'
+          };
+          let angle = template.skew_angle ? parseFloat(template.skew_angle) : 0;
+          const radians = angle * Math.PI / 180;
+          const skewValue = Math.tan(radians);
+          const centerX = rect.x;
+          const centerY = rect.y;
+          // Рисуем прямоугольник
+          tempCtx.save();
+          tempCtx.translate(centerX, centerY);
+          tempCtx.transform(1, 0, skewValue, 1, 0, 0);
+          tempCtx.rotate(-radians);
+          tempCtx.fillStyle = rect.fill;
+          tempCtx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+          tempCtx.restore();
+          // Текст
+          const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+          if (txt) {
+            tempCtx.save();
+            tempCtx.translate(centerX, centerY);
+            tempCtx.transform(1, 0, skewValue, 1, 0, 0);
+            tempCtx.rotate(-radians);
+            let textColor = template.text_color || '#000000';
+            if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+            // Размер шрифта по базе или спец. правилу
+            let fontSize = template.text_size ? parseInt(template.text_size, 10) : 46;
+            if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
+            if (fontSize < 10) fontSize = 10; // минимальный размер
+            tempCtx.font = `900 italic ${fontSize}px Inter`;
+            tempCtx.fillStyle = textColor;
+            tempCtx.textAlign = template.text_alignment || 'center';
+            tempCtx.textBaseline = 'middle';
+            let textX;
+            if (tempCtx.textAlign === 'left') {
+              textX = -rect.width/2;
+            } else if (tempCtx.textAlign === 'right') {
+              textX = rect.width/2;
+            } else {
+              textX = 0;
+            }
+            tempCtx.fillText(txt, textX, 0);
+            tempCtx.restore();
+          }
+          const canvasBlob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/png'));
+          if (!canvasBlob) {
             throw new Error('Failed to create blob from canvas');
           }
+          return {
+            filename: `${txt}_${template.geo || 'GEO'}_${template.currency || 'CUR'}_${template.direction || 'DIR'}_${template.image_id}.png`,
+            blob: canvasBlob
+          };
+        } catch (error) {
+          console.error('Error processing image:', error);
+          return null;
+        }
+      });
+      const chunkResults = await Promise.all(chunkPromises);
+      results.push(...chunkResults.filter(Boolean));
+    }
+    return results;
+  }
 
-          const geo = template.geo_list?.[0] || 'GEO';
-          const cur = template.currency_list?.[0] || 'CUR';
-          const dir = template.direction || 'DIR';
-          const filename = `${promo}_${geo}_${cur}_${dir}.png`;
-          
+  downloadBtn?.addEventListener('click', async () => {
+    if (oneImageBtn?.classList.contains('selected')) {
+      downloadImage();
+    } else if (manyImagesBtn?.classList.contains('selected')) {
+      const selectedItems = document.querySelectorAll('.gallery-item-wrapper.selected');
+      if (selectedItems.length === 0) {
+        alert('Пожалуйста, выберите хотя бы одно изображение');
+        return;
+      }
+
+      if (!window.templates || !Array.isArray(window.templates) || window.templates.length === 0) {
+        console.error('Templates not loaded:', window.templates);
+        alert('Ошибка: шаблоны не загружены. Пожалуйста, обновите страницу.');
+        return;
+      }
+
+      try {
+        const zip = new JSZip();
+        const processedFiles = await processInParallel(Array.from(selectedItems));
+
+        if (processedFiles.length === 0) {
+          throw new Error('No files were processed successfully');
+        }
+
+        processedFiles.forEach(({ filename, blob }) => {
           zip.file(filename, blob);
         });
 
-        await Promise.all(processPromises);
-        
-        const content = await zip.generateAsync({
-          type: 'blob'
-        });
-
+        const content = await zip.generateAsync({ type: 'blob' });
         if (!content || content.size === 0) {
           throw new Error('Generated ZIP file is empty');
         }
 
-        const url = URL.createObjectURL(content);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${promo}_templates.zip`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(content);
+        link.download = 'promos.zip';
+        link.click();
+        URL.revokeObjectURL(link.href);
       } catch (error) {
+        console.error('Error creating zip:', error);
         alert('Произошла ошибка при создании архива. Пожалуйста, попробуйте еще раз.');
       }
-    } else {
-      const off = document.createElement('canvas');
-      off.width = 1000;
-      off.height = 1000;
-      const octx = off.getContext('2d');
-      
-      octx.clearRect(0, 0, off.width, off.height);
-      const scale = Math.min(off.width / image.width, off.height / image.height);
-      const w = image.width * scale;
-      const h = image.height * scale;
-      const ox = (off.width - w) / 2;
-      const oy = (off.height - h) / 2;
-      octx.drawImage(image, ox, oy, w, h);
-      
-      const txt = promo;
-      if (txt) {
-        const rad = currentAngle * Math.PI / 180;
-        const skew = Math.tan(rad);
-        const tx = ox + rectX * scale;
-        const ty = oy + rectY * scale;
-        
-        octx.save();
-        octx.translate(tx, ty);
-        octx.transform(1, 0, skew, 1, 0, 0);
-        octx.rotate(-rad);
-        octx.font = `${fontWeight} italic ${currentFontSize * scale}px Inter`;
-        octx.fillStyle = currentColor;
-        octx.textAlign = currentAlign;
-        octx.textBaseline = 'middle';
-        let x0;
-        if (currentAlign === 'left') x0 = -rectW/2 * scale;
-        else if (currentAlign === 'right') x0 = rectW/2 * scale;
-        else x0 = 0;
-        octx.fillText(txt, x0, 0);
-        octx.restore();
-      }
-      
-      const geo = geoSelect.value.trim().toUpperCase();
-      const cur = currencySelect.value.trim().toUpperCase();
-      const dir = directionSelect.value.trim().toUpperCase();
-      const name = `${promo}_${geo}_${cur}_${dir}.png`;
-      
-      off.toBlob(blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      }, 'image/png');
     }
   });
-  
-    if (image.complete) drawCanvas();
-
   
   async function loadFreshData() {
     try {
@@ -360,7 +421,7 @@
   }
 
   function updateSelectOptions(select, options, defaultText) {
-    select.innerHTML = `<option value="">${defaultText}</option>`;
+    select.innerHTML = '';
     options.forEach(option => {
       if (option) {
         const optionElement = document.createElement('option');
@@ -369,6 +430,16 @@
         select.appendChild(optionElement);
       }
     });
+    // Не выбираем ничего по умолчанию
+    select.value = '';
+  }
+
+  function fillGeoAndCurrencyDropdowns() {
+    // Собираем уникальные значения из window.templates
+    const geos = Array.from(new Set(window.templates.map(t => t.geo).filter(Boolean)));
+    const currencies = Array.from(new Set(window.templates.map(t => t.currency).filter(Boolean)));
+    updateSelectOptions(geoSelect, geos, 'Выберите гео');
+    updateSelectOptions(currencySelect, currencies, 'Выберите валюту');
   }
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -387,50 +458,33 @@
     loadFreshData().then(data => {
       if (data) {
         window.templates = data.templates;
-        updateSelectOptions(geoSelect, data.geos, 'Выберите гео');
-        updateSelectOptions(currencySelect, data.currencies, 'Выберите валюту');
+        fillGeoAndCurrencyDropdowns();
+        loadGalleryImages();
+      }
+    });
+
+    let isUpdating = false;
+
+    geoSelect.addEventListener('change', function() {
+      if (!isUpdating) {
+        loadGalleryImages();
+      }
+    });
+
+    currencySelect.addEventListener('change', function() {
+      if (!isUpdating) {
         loadGalleryImages();
       }
     });
 
     geoSelect.addEventListener('focus', async function() {
-      const data = await loadFreshData();
-      if (data) {
-        window.templates = data.templates;
-        updateSelectOptions(geoSelect, data.geos, 'Выберите гео');
-      }
-    });
-
-    geoSelect.addEventListener('mousedown', async function() {
-      const data = await loadFreshData();
-      if (data) {
-        window.templates = data.templates;
-        updateSelectOptions(geoSelect, data.geos, 'Выберите гео');
-      }
+      // убрано обновление данных при фокусе
     });
 
     currencySelect.addEventListener('focus', async function() {
-      const data = await loadFreshData();
-      if (data) {
-        window.templates = data.templates;
-        updateSelectOptions(currencySelect, data.currencies, 'Выберите валюту');
-      }
+      // убрано обновление данных при фокусе
     });
 
-    currencySelect.addEventListener('mousedown', async function() {
-      const data = await loadFreshData();
-      if (data) {
-        window.templates = data.templates;
-        updateSelectOptions(currencySelect, data.currencies, 'Выберите валюту');
-      }
-    });
-
-    geoSelect.addEventListener('change', function() {
-      loadGalleryImages();
-    });
-    currencySelect.addEventListener('change', function() {
-      loadGalleryImages();
-    });
     if (directionSelect) {
       directionSelect.addEventListener('change', function() {
         loadGalleryImages();
@@ -438,5 +492,93 @@
     }
 
     selectDisplayMode('many');
+  });
+
+  function drawOneImage(template) {
+    canvas.style.backgroundImage = `url(${template.image_url})`;
+    canvas.style.backgroundSize = 'contain';
+    canvas.style.backgroundPosition = 'center';
+    canvas.style.backgroundRepeat = 'no-repeat';
+    const bgSrc = canvas.style.backgroundImage.slice(4, -1).replace(/"/g, "");
+    const img = new Image();
+    img.onload = function() {
+      // Ресайзим картинку на временный canvas 1000x1000
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = 1000;
+      tempCanvas.height = 1000;
+      const tempCtx = tempCanvas.getContext('2d');
+      tempCtx.clearRect(0, 0, 1000, 1000);
+      tempCtx.drawImage(img, 0, 0, 1000, 1000);
+      // Теперь основной canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(tempCanvas, 0, 0, 1000, 1000);
+      // scale всегда 1
+      const scale = 1;
+      const offsetX = 0;
+      const offsetY = 0;
+      // RECT параметры
+      const rect = {
+        x: template.position_x || 0,
+        y: template.position_y || 0,
+        width: 450,
+        height: 100,
+        fill: 'rgba(255,0,0,0.0)'
+      };
+      let angle = parseFloat(template.skew_angle) || 0;
+      const radians = angle * Math.PI / 180;
+      const skewValue = Math.tan(radians);
+      const centerX = offsetX + rect.x * scale;
+      const centerY = offsetY + rect.y * scale;
+      // Рисуем прямоугольник
+      ctx.save();
+      ctx.translate(centerX, centerY);
+      ctx.transform(1, 0, skewValue, 1, 0, 0);
+      ctx.rotate(-radians);
+      ctx.fillStyle = rect.fill;
+      ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
+      ctx.restore();
+      // Текст
+      const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+      if (txt) {
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.transform(1, 0, skewValue, 1, 0, 0);
+        ctx.rotate(-radians);
+        let textColor = template.text_color || '#000000';
+        if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+        // Приоритет: значение из sizeInput, иначе из шаблона, иначе 45
+        let fontSize = 45;
+        if (sizeInput && sizeInput.value) {
+          fontSize = parseInt(sizeInput.value, 10) || fontSize;
+        } else if (template.text_size) {
+          fontSize = parseInt(template.text_size, 10) || fontSize;
+        }
+        ctx.font = `900 italic ${fontSize}px Inter`;
+        ctx.fillStyle = textColor;
+        ctx.textAlign = template.text_alignment || 'center';
+        ctx.textBaseline = 'middle';
+        let textX;
+        if (ctx.textAlign === 'left') {
+          textX = -rect.width/2 * scale;
+        } else if (ctx.textAlign === 'right') {
+          textX = rect.width/2 * scale;
+        } else {
+          textX = 0;
+        }
+        ctx.fillText(txt, textX, 0);
+        ctx.restore();
+      }
+    };
+    img.src = bgSrc;
+  }
+
+  [textInput, sizeInput, skewAngleInput].forEach(el => {
+    if (el) {
+      el.addEventListener('input', () => {
+        if (oneImageBtn && oneImageBtn.classList.contains('selected') && currentTemplate) {
+          drawOneImage(currentTemplate);
+        }
+      });
+    }
   });
 })();

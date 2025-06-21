@@ -67,42 +67,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['act
     }
 }
 
-$templates = $pdo->query(<<<'SQL'
-    SELECT t.id, t.image_url, t.template_name, t.direction,
-           t.text_size, t.skew_angle, t.text_alignment, t.text_color,
-           t.position_x, t.position_y, t.client_access,
-           array_agg(DISTINCT g.name)         AS geo_list,
-           array_agg(DISTINCT c.code)         AS currency_list
-    FROM templates t
-    LEFT JOIN template_geos tg ON t.id = tg.template_id
-    LEFT JOIN geos g ON g.id = tg.geo_id
-    LEFT JOIN template_currencies tc ON t.id = tc.template_id
-    LEFT JOIN currencies c ON c.id = tc.currency_id
+$images = $pdo->query(<<<'SQL'
+    SELECT ti.id, ti.template_id, t.template_name, t.direction, ti.geo, ti.currency, ti.image_url, ti.text_size, ti.skew_angle, ti.text_alignment, ti.text_color, ti.position_x, ti.position_y
+    FROM template_images ti
+    JOIN templates t ON ti.template_id = t.id
     WHERE t.client_access = true
-    GROUP BY t.id, t.direction
-    ORDER BY t.direction, t.created_at DESC
+    ORDER BY t.direction, t.created_at DESC, ti.id
 SQL)->fetchAll();
 
-foreach ($templates as &$template) {
-    if (is_string($template['geo_list'])) {
-        $template['geo_list'] = array_filter(str_getcsv(trim($template['geo_list'], '{}')));
-    }
-    if (is_string($template['currency_list'])) {
-        $template['currency_list'] = array_filter(str_getcsv(trim($template['currency_list'], '{}')));
-    }
+$templates = [];
+foreach ($images as $image) {
+    $templates[] = [
+        'id' => $image['template_id'],
+        'image_id' => $image['id'],
+        'template_name' => $image['template_name'],
+        'direction' => $image['direction'],
+        'geo' => $image['geo'],
+        'currency' => $image['currency'],
+        'image_url' => $image['image_url'],
+        'text_size' => $image['text_size'],
+        'skew_angle' => $image['skew_angle'],
+        'text_alignment' => $image['text_alignment'],
+        'text_color' => $image['text_color'],
+        'position_x' => $image['position_x'],
+        'position_y' => $image['position_y'],
+    ];
 }
-unset($template); 
 
 $allGeos = [];
 $allCurrencies = [];
 foreach ($templates as $template) {
-    if (is_array($template['geo_list'])) {
-        foreach ($template['geo_list'] as $geo) {
+    if (is_array($template['geo'])) {
+        foreach ($template['geo'] as $geo) {
             $allGeos[$geo] = true;
         }
     }
-    if (is_array($template['currency_list'])) {
-        foreach ($template['currency_list'] as $currency) {
+    if (is_array($template['currency'])) {
+        foreach ($template['currency'] as $currency) {
             $allCurrencies[$currency] = true;
         }
     }
@@ -130,6 +131,20 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
   <title>Создание креатива</title>
   <link rel="stylesheet" href="assets/css/index.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    .spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid rgba(0,0,0,0.1);
+        border-top-color:rgb(183, 187, 190);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+        to { transform: translate(-50%, -50%) rotate(360deg); }
+    }
+  </style>
 </head>
 <body>
   <div class="container">
@@ -138,15 +153,13 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
       <div class="controls-panel">
         <div class="selectors">
           <div class="dropdown-block">
-            <label for="geoSelect">Выбери гео</label>
+            <label for="geoSelect">Гео</label>
             <select id="geoSelect" name="geoSelect">
-              <option value="">Выберите гео</option>
             </select>
           </div>
           <div class="dropdown-block">
-            <label for="currencySelect">Выбери валюту</label>
+            <label for="currencySelect">Валюта</label>
             <select id="currencySelect" name="currencySelect">
-              <option value="">Выберите валюту</option>
             </select>
           </div>
           <div class="dropdown-block">
@@ -194,10 +207,17 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             </button>
           </div>
         </div>
-        <div id="canvasContainer" class="preview-item">
-          <canvas id="canvas" width="400" height="400"></canvas>
+        <div id="canvasContainer" class="preview-item" style="position: relative;">
+          <div class="spinner" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2;"></div>
+          <canvas id="canvas" width="1000" height="1000" style="position: relative; z-index: 1;"></canvas>
         </div>
         <div id="galleryContainer" class="preview-item" style="display: none;"></div>
+        <div class="select-all-btn-container" style="display: flex; align-items: center; gap: 8px;">
+          <button class="select-all-btn" style="padding: 0; background: none; border: none; cursor: pointer;">
+            <img src="assets/images/check_box_outline_blank.svg" alt="Select All" style="width: 28px; height: 28px;">
+          </button>
+          <h2 style="margin: 0; font-size: 16px;">Select All</h2>
+        </div>
         <button id="downloadBtn">СКАЧАТЬ <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
       </div>
     </div>

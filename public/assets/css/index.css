@@ -300,3 +300,18 @@ button:hover {
   z-index: 1;
   border-radius: 30px;
 }
+
+.select-all-btn {
+  padding: 0;
+  background-color: inherit;
+}
+
+.select-all-btn:hover{
+  background-color: inherit;
+}
+
+.select-all-btn-container{
+  width: 400px;
+  height: 30px;
+  align-items: start;
+}

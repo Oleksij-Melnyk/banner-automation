@@ -12,7 +12,7 @@ Dotenv::createImmutable(dirname(__DIR__))->load();
 
 $url = parse_url($_ENV['DATABASE_URL']);
 if ($url === false || !isset($url['scheme'], $url['host'], $url['path'])) {
-    fwrite(STDERR, "Invalid DATABASE_URL\n");
+    error_log("Invalid DATABASE_URL");
     exit(1);
 }
 $host = $url['host'];
@@ -27,7 +27,7 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
 } catch (PDOException $e) {
-    fwrite(STDERR, "DB Connection failed: " . $e->getMessage() . "\n");
+    error_log("DB Connection failed: " . $e->getMessage());
     exit(1);
 }
 
@@ -50,7 +50,7 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
         }
         $filename = $str . '.png';
         
-        $stmt = $pdo->prepare("SELECT COUNT(*) FROM templates WHERE image_url LIKE ?");
+        $stmt = $pdo->prepare("SELECT COUNT(*) FROM template_images WHERE image_url LIKE ?");
         $stmt->execute(['%' . $filename]);
         $exists = (int)$stmt->fetchColumn();
     } while ($exists > 0);
@@ -58,14 +58,13 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
     return $filename;
 }
 
-$error = '';
-$success = '';
-
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
     if ($_GET['action'] === 'get_countries') {
         $search = $_GET['search'] ?? '';
+        error_log("Searching for countries with prefix: " . $search);
+        
         $stmt = $pdo->prepare("
-            SELECT country, currency 
+            SELECT country as country_code, currency 
             FROM country_currencies 
             WHERE LOWER(country) LIKE LOWER(:search) || '%'
             ORDER BY country
@@ -73,6 +72,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
         ");
         $stmt->execute([':search' => $search]);
         $countries = $stmt->fetchAll();
+        
+        error_log("Found countries: " . json_encode($countries));
         
         header('Content-Type: application/json');
         echo json_encode($countries);
@@ -122,26 +123,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 $pdo->beginTransaction();
 
-                $stmt = $pdo->prepare("SELECT image_url FROM templates WHERE id = ?");
+                // Get all image URLs before deletion
+                $stmt = $pdo->prepare("SELECT image_url FROM template_images WHERE template_id = ?");
                 $stmt->execute([$template_id]);
-                $template = $stmt->fetch();
+                $images = $stmt->fetchAll();
 
-                $pdo->prepare("DELETE FROM template_geos WHERE template_id = ?")->execute([$template_id]);
-                $pdo->prepare("DELETE FROM template_currencies WHERE template_id = ?")->execute([$template_id]);
-                
+                // Delete from template_images first (cascade will handle templates)
+                $pdo->prepare("DELETE FROM template_images WHERE template_id = ?")->execute([$template_id]);
                 $pdo->prepare("DELETE FROM templates WHERE id = ?")->execute([$template_id]);
 
-                if ($template && $template['image_url'] && $template['image_url'] !== 'tmp') {
-                    try {
-                        $filename = basename(parse_url($template['image_url'], PHP_URL_PATH));
-                        if ($filename) {
-                            $s3->deleteObject([
-                                'Bucket' => $_ENV['S3_BUCKET'],
-                                'Key'    => $filename
-                            ]);
+                // Delete images from S3
+                foreach ($images as $image) {
+                    if ($image['image_url'] && $image['image_url'] !== 'tmp') {
+                        try {
+                            $filename = basename(parse_url($image['image_url'], PHP_URL_PATH));
+                            if ($filename) {
+                                $s3->deleteObject([
+                                    'Bucket' => $_ENV['S3_BUCKET'],
+                                    'Key'    => $filename
+                                ]);
+                            }
+                        } catch (Exception $e) {
+                            error_log("Error deleting image from S3: " . $e->getMessage());
                         }
-                    } catch (Exception $e) {
-                        error_log("Error deleting image from S3: " . $e->getMessage());
                     }
                 }
 
@@ -167,78 +171,98 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 header('Content-Type: application/json; charset=UTF-8');
                 echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
                 exit;
+            } elseif ($_POST['action'] === 'delete_template_image') {
+                $geo = $_POST['geo'] ?? '';
+                $currency = $_POST['currency'] ?? '';
+                
+                if (!empty($geo) && !empty($currency)) {
+                    try {
+                        $stmt = $pdo->prepare("DELETE FROM template_images WHERE geo = :geo AND currency = :currency");
+                        $stmt->execute([
+                            ':geo' => $geo,
+                            ':currency' => $currency
+                        ]);
+                        
+                        if ($stmt->rowCount() > 0) {
+                            echo json_encode(['success' => true]);
+                        } else {
+                            echo json_encode(['success' => false, 'error' => 'No record found to delete']);
+                        }
+                    } catch (PDOException $e) {
+                        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+                    }
+                } else {
+                    echo json_encode(['success' => false, 'error' => 'Missing required parameters']);
+                }
+                exit;
             }
         }
 
         $pdo->beginTransaction();
 
-        $template_id = isset($_POST['template_id']) ? (int)$_POST['template_id'] : null;
-        $isUpdate = $template_id > 0;
+        $template_name = trim($_POST['template_name'] ?? '');
+        $direction = trim($_POST['direction'] ?? '');
+        $text_size = isset($_POST['text_size']) ? (int)$_POST['text_size'] : 45;
+        $skew_angle = isset($_POST['skew_angle']) ? (float)$_POST['skew_angle'] : 0;
+        $text_alignment = trim($_POST['text_alignment'] ?? 'center');
+        $text_color = trim($_POST['text_color'] ?? '#000000');
+        $position_x = isset($_POST['position_x']) ? (int)$_POST['position_x'] : 0;
+        $position_y = isset($_POST['position_y']) ? (int)$_POST['position_y'] : 0;
+        $geo = trim($_POST['geo'] ?? '');
+        $currency = trim($_POST['currency'] ?? '');
 
-        $template_name  = trim($_POST['template_name']  ?? '');
-        $direction      = trim($_POST['direction']      ?? '');
-        $text_size      = intval($_POST['text_size']     ?? 0);
-        $skew_angle     = floatval($_POST['skew_angle']  ?? 0);
-        $text_alignment = trim($_POST['text_alignment'] ?? '');
-        $text_color     = '#'.ltrim(trim($_POST['text_color'] ?? ''), '#');
-        $position_x     = intval($_POST['position_x']    ?? 0);
-        $position_y     = intval($_POST['position_y']    ?? 0);
+        if (empty($template_name)) {
+            throw new Exception('Template name is required');
+        }
 
-        if ($template_name === '') {
-            throw new Exception('Название шаблона (template_name) не может быть пустым.');
+        if (empty($geo)) {
+            throw new Exception('Geo is required');
         }
-        if (!in_array($direction, ['sport','casino','universal'], true)) {
-            throw new Exception('Неверно указано направление.');
+
+        if (empty($currency)) {
+            throw new Exception('Currency is required');
         }
-        if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $text_color)) {
-            throw new Exception('Цвет текста (text_color) указан неверно. Ожидается RRGGBB.');
+
+        // Check if geo exists, if not - add it
+        $stmt = $pdo->prepare("SELECT id FROM geos WHERE name = ?");
+        $stmt->execute([$geo]);
+        if (!$stmt->fetch()) {
+            $stmt = $pdo->prepare("INSERT INTO geos (name) VALUES (?)");
+            $stmt->execute([$geo]);
         }
+
+        // Check if geo-currency pair exists, if not - add it
+        $stmt = $pdo->prepare("SELECT 1 FROM country_currencies WHERE country = ? AND currency = ?");
+        $stmt->execute([$geo, $currency]);
+        if (!$stmt->fetch()) {
+            $stmt = $pdo->prepare("INSERT INTO country_currencies (country, currency) VALUES (?, ?)");
+            $stmt->execute([$geo, $currency]);
+        }
+
+        $isUpdate = isset($_POST['template_id']) && $_POST['template_id'] > 0;
+        $template_id = $isUpdate ? (int)$_POST['template_id'] : null;
 
         if ($isUpdate) {
-            $sql = "UPDATE templates SET 
-                    template_name = :template_name,
-                    direction = :direction,
-                    text_size = :text_size,
-                    skew_angle = :skew_angle,
-                    text_alignment = :text_alignment,
-                    text_color = :text_color,
-                    position_x = :position_x,
-                    position_y = :position_y
-                    WHERE id = :template_id";
-            
-            $params = [
-                ':template_id'    => $template_id,
-                ':template_name'  => $template_name,
-                ':direction'      => $direction,
-                ':text_size'      => $text_size,
-                ':skew_angle'     => $skew_angle,
-                ':text_alignment' => $text_alignment,
-                ':text_color'     => $text_color,
-                ':position_x'     => $position_x,
-                ':position_y'     => $position_y
-            ];
-            
-            $stmt = $pdo->prepare($sql);
-            $stmt->execute($params);
+            $stmt = $pdo->prepare(<<<'SQL'
+                UPDATE templates 
+                SET template_name = :template_name,
+                    direction = :direction
+                WHERE id = :id
+            SQL);
+            $stmt->execute([
+                ':template_name' => $template_name,
+                ':direction' => $direction,
+                ':id' => $template_id
+            ]);
         } else {
             $stmt = $pdo->prepare(<<<'SQL'
-                INSERT INTO templates
-                  (template_name, direction, text_size, skew_angle, 
-                   text_alignment, text_color, position_x, position_y, image_url)
-                VALUES
-                  (:template_name, :direction, :text_size, :skew_angle,
-                   :text_alignment, :text_color, :position_x, :position_y, 'tmp')
+                INSERT INTO templates (template_name, direction)
+                VALUES (:template_name, :direction)
                 RETURNING id
             SQL);
             $stmt->execute([
-                ':template_name'  => $template_name,
-                ':direction'      => $direction,
-                ':text_size'      => $text_size,
-                ':skew_angle'     => $skew_angle,
-                ':text_alignment' => $text_alignment,
-                ':text_color'     => $text_color,
-                ':position_x'     => $position_x,
-                ':position_y'     => $position_y
+                ':template_name' => $template_name,
+                ':direction' => $direction
             ]);
             $template_id = (int)$stmt->fetchColumn();
         }
@@ -267,15 +291,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'ContentType'  => $contentType,
             ]);
             $imageUrl = $result['ObjectURL'];
+        }
 
-            if ($isUpdate) {
-                $stmt = $pdo->prepare("SELECT image_url FROM templates WHERE id = ?");
-                $stmt->execute([$template_id]);
-                $oldImage = $stmt->fetch();
-                
-                if ($oldImage && $oldImage['image_url'] && $oldImage['image_url'] !== 'tmp') {
+        // Check if image already exists for this geo/currency combination
+        $stmt = $pdo->prepare("SELECT id, image_url FROM template_images WHERE template_id = ? AND geo = ? AND currency = ?");
+        $stmt->execute([$template_id, $geo, $currency]);
+        $existingImage = $stmt->fetch();
+
+        if ($existingImage) {
+            // Update existing image
+            $updateFields = [
+                'text_size = :text_size',
+                'skew_angle = :skew_angle',
+                'text_alignment = :text_alignment',
+                'text_color = :text_color',
+                'position_x = :position_x',
+                'position_y = :position_y'
+            ];
+
+            $params = [
+                ':text_size' => $text_size,
+                ':skew_angle' => $skew_angle,
+                ':text_alignment' => $text_alignment,
+                ':text_color' => $text_color,
+                ':position_x' => $position_x,
+                ':position_y' => $position_y,
+                ':id' => $existingImage['id']
+            ];
+
+            // Only update image_url if a new image was uploaded
+            if (isset($imageUrl)) {
+                $updateFields[] = 'image_url = :image_url';
+                $params[':image_url'] = $imageUrl;
+
+                // Delete old image from S3
+                if ($existingImage['image_url'] && $existingImage['image_url'] !== 'tmp') {
                     try {
-                        $oldFilename = basename(parse_url($oldImage['image_url'], PHP_URL_PATH));
+                        $oldFilename = basename(parse_url($existingImage['image_url'], PHP_URL_PATH));
                         if ($oldFilename) {
                             $s3->deleteObject([
                                 'Bucket' => $_ENV['S3_BUCKET'],
@@ -288,71 +340,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
 
-            $stmt = $pdo->prepare("UPDATE templates SET image_url = ? WHERE id = ?");
-            $stmt->execute([$imageUrl, $template_id]);
-        } elseif ($isUpdate && isset($_POST['current_image_url']) && $_POST['current_image_url'] !== 'tmp') {
-            $imageUrl = $_POST['current_image_url'];
-            $stmt = $pdo->prepare("UPDATE templates SET image_url = ? WHERE id = ?");
-            $stmt->execute([$imageUrl, $template_id]);
-        } elseif (!$isUpdate) {
-            throw new Exception('Пожалуйста, загрузите изображение (custom_image).');
-        }
-
-        $geoListJson      = $_POST['geo_list']      ?? '[]';
-        $currencyListJson = $_POST['currency_list'] ?? '[]';
-        $geoList          = json_decode($geoListJson, true);
-        $currencyList     = json_decode($currencyListJson, true);
-
-        if (!is_array($geoList) || !is_array($currencyList)) {
-            throw new Exception('Неверный формат geo_list или currency_list (ожидаются JSON-массивы).');
-        }
-
-        if (count($geoList) > 0) {
-            if ($isUpdate) {
-                $pdo->prepare("DELETE FROM template_geos WHERE template_id = ?")->execute([$template_id]);
-            }
-
-            $insGeoStmt = $pdo->prepare('INSERT INTO geos (name) VALUES (?) ON CONFLICT (name) DO NOTHING');
-            foreach ($geoList as $country) {
-                $clean = trim($country);
-                if ($clean === '') continue;
-                $insGeoStmt->execute([$clean]);
-            }
-            $linkGeoStmt = $pdo->prepare("
-                INSERT INTO template_geos (template_id, geo_id)
-                SELECT ?, g.id FROM geos g WHERE g.name = ?
-            ");
-            foreach ($geoList as $country) {
-                $clean = trim($country);
-                if ($clean === '') continue;
-                $linkGeoStmt->execute([$template_id, $clean]);
-            }
-        }
-
-        if (count($currencyList) > 0) {
-            if ($isUpdate) {
-                $pdo->prepare("DELETE FROM template_currencies WHERE template_id = ?")->execute([$template_id]);
-            }
-
-            $insCurrStmt = $pdo->prepare('INSERT INTO currencies (code) VALUES (?) ON CONFLICT (code) DO NOTHING');
-            foreach ($currencyList as $code) {
-                $clean = strtoupper(trim($code));
-                if (!preg_match('/^[A-Z]{3}$/', $clean)) continue;
-                $insCurrStmt->execute([$clean]);
-            }
-            $linkCurrStmt = $pdo->prepare("
-                INSERT INTO template_currencies (template_id, currency_id)
-                SELECT ?, c.id FROM currencies c WHERE c.code = ?
-            ");
-            foreach ($currencyList as $code) {
-                $clean = strtoupper(trim($code));
-                if (!preg_match('/^[A-Z]{3}$/', $clean)) continue;
-                $linkCurrStmt->execute([$template_id, $clean]);
-            }
+            $sql = "UPDATE template_images SET " . implode(', ', $updateFields) . " WHERE id = :id";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+        } else {
+            // Insert new image
+            $stmt = $pdo->prepare(<<<'SQL'
+                INSERT INTO template_images 
+                (template_id, geo, currency, image_url, text_size, skew_angle, 
+                 text_alignment, text_color, position_x, position_y)
+                VALUES 
+                (:template_id, :geo, :currency, :image_url, :text_size, :skew_angle,
+                 :text_alignment, :text_color, :position_x, :position_y)
+            SQL);
+            $stmt->execute([
+                ':template_id' => $template_id,
+                ':geo' => $geo,
+                ':currency' => $currency,
+                ':image_url' => $imageUrl ?? 'tmp',
+                ':text_size' => $text_size,
+                ':skew_angle' => $skew_angle,
+                ':text_alignment' => $text_alignment,
+                ':text_color' => $text_color,
+                ':position_x' => $position_x,
+                ':position_y' => $position_y
+            ]);
         }
 
         $pdo->commit();
-        $success = $isUpdate ? "Шаблон #{$template_id} успешно обновлен!" : "Шаблон #{$template_id} успешно создан!";
         header('Content-Type: application/json; charset=UTF-8');
         echo json_encode(['success' => true, 'id' => $template_id], JSON_UNESCAPED_UNICODE);
         exit;
@@ -361,27 +376,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
         }
-        $error = $e->getMessage();
-        header('Content-Type: application/json; charset=UTF-8', true, 400);
-        echo json_encode(['success' => false, 'error' => $error], JSON_UNESCAPED_UNICODE);
+        error_log("Error in admin.php: " . $e->getMessage());
+        error_log("Stack trace: " . $e->getTraceAsString());
+        header('Content-Type: application/json; charset=UTF-8', true, 500);
+        echo json_encode(['success' => false, 'error' => $e->getMessage()], JSON_UNESCAPED_UNICODE);
         exit;
     }
 }
 
 $templates = $pdo->query(<<<'SQL'
-    SELECT t.id, t.image_url, t.template_name, t.direction,
-           t.text_size, t.skew_angle, t.text_alignment, t.text_color,
-           t.position_x, t.position_y, t.client_access, t.created_at,
-           array_agg(DISTINCT g.name)         AS geo_list,
-           array_agg(DISTINCT c.code)         AS currency_list
+    SELECT t.id, t.template_name, t.direction, t.client_access, t.created_at,
+           array_remove(array_agg(DISTINCT ti.geo), NULL) AS geo_list,
+           array_remove(array_agg(DISTINCT ti.currency), NULL) AS currency_list,
+           array_agg(
+               json_build_object(
+                   'id', ti.id,
+                   'geo', ti.geo,
+                   'currency', ti.currency,
+                   'image_url', ti.image_url,
+                   'text_size', ti.text_size,
+                   'skew_angle', ti.skew_angle,
+                   'text_alignment', ti.text_alignment,
+                   'text_color', ti.text_color,
+                   'position_x', ti.position_x,
+                   'position_y', ti.position_y
+               )
+           ) FILTER (WHERE ti.id IS NOT NULL) AS images
     FROM templates t
-    LEFT JOIN template_geos tg ON t.id = tg.template_id
-    LEFT JOIN geos g ON g.id = tg.geo_id
-    LEFT JOIN template_currencies tc ON t.id = tc.template_id
-    LEFT JOIN currencies c ON c.id = tc.currency_id
+    LEFT JOIN template_images ti ON t.id = ti.template_id
     GROUP BY t.id
     ORDER BY t.created_at DESC
 SQL)->fetchAll();
+
+foreach ($templates as &$template) {
+    if (is_string($template['geo_list'])) {
+        $template['geo_list'] = array_filter(str_getcsv(trim($template['geo_list'], '{}')));
+    }
+    if (is_string($template['currency_list'])) {
+        $template['currency_list'] = array_filter(str_getcsv(trim($template['currency_list'], '{}')));
+    }
+}
+unset($template);
 
 $currentConfig = [
   'image_url'      => '',
@@ -445,32 +480,52 @@ $currentConfig = [
             <button type="button" class="add-button" id="addTemplateNameBtn"></button>
           </div>
         </div>
-
-        <div class="section-title"><span id="selectedGeoCurrency">Гео / Валюта</span></div>
-
         <div class="form-row-2">
           <div class="form-group">
-            <label for="geoSelect">Добавить гео</label>
             <div class="dropdown-with-button">
-              <select name="geo" id="geoSelect">
-              </select>
-              <input type="text" id="geoInput" style="display:none; width: 100%;" autocomplete="off" placeholder="Введите страну...">
-              <div id="geoSuggestions" class="autocomplete-suggestions" style="display:none;"></div>
+              <div class="custom-select">
+                <div class="select-selected" id="geoSelectDisplay">Выберите гео</div>
+                <div class="select-items select-hide" id="geoSelectOptions">
+                  <?php foreach ($templates as $template): ?>
+                    <?php foreach ($template['geo_list'] as $geo): ?>
+                      <div class="select-item" data-value="<?php echo htmlspecialchars($geo); ?>">
+                        <span><?php echo htmlspecialchars($geo); ?></span>
+                        <button type="button" class="clear-geo-btn">
+                          <img src="assets/images/clear.svg" alt="clear">
+                        </button>
+                      </div>
+                    <?php endforeach; ?>
+                  <?php endforeach; ?>
+                </div>
+                <input type="hidden" id="geoSelect" name="geo" required>
+              </div>
+              <div class="input-with-button">
+                <input type="text" id="geoInput" style="display:none;" autocomplete="off" placeholder="Введите код страны (например, US, RU, DE)...">
+                <button type="button" class="done-button" id="geoDoneBtn" style="display:none;">
+                  <img src="assets/images/done.svg" alt="done">
+                </button>
+              </div>
               <button type="button" class="add-button" id="addGeoBtn"></button>
             </div>
+            <div id="geoSuggestions" class="autocomplete-suggestions" style="display:none;"></div>
           </div>
+
           <div class="form-group">
-            <label for="currencySelect">Добавить валюту</label>
             <div class="dropdown-with-button">
-              <select name="currency" id="currencySelect">
+              <select id="currencySelect" name="currency" required>
+                <option value="">Выберите валюту</option>
+                <?php foreach ($templates as $template): ?>
+                  <?php foreach ($template['currency_list'] as $currency): ?>
+                    <option value="<?php echo htmlspecialchars($currency); ?>"><?php echo htmlspecialchars($currency); ?></option>
+                  <?php endforeach; ?>
+                <?php endforeach; ?>
               </select>
               <input type="text" id="currencyInput" style="display:none; width: 100%;" autocomplete="off" placeholder="Введите валюту...">
-              <div id="currencySuggestions" class="autocomplete-suggestions" style="display:none;"></div>
               <button type="button" class="add-button" id="addCurrencyBtn"></button>
             </div>
+            <div id="currencySuggestions" class="autocomplete-suggestions" style="display:none;"></div>
           </div>
         </div>
-
         <div class="form-row-2">
           <div class="form-group">
             <label for="directionSelect">Направление</label>
@@ -548,6 +603,11 @@ $currentConfig = [
       <a href="logout.php" class="logout-btn">ВЫХОД<img src="assets/images/logout.svg" alt="logout" style="margin-left: 8px; vertical-align: middle;"></a>
       <div class="canvas-and-controls">
         <canvas id="canvas" width="400" height="400"></canvas>
+        <div class="navigation-buttons">
+          <button type="button" class="nav-button left-button" style="background: url('assets/images/Left_arrow.svg') center/contain no-repeat;"></button>
+          <div class="image-nav-buttons"></div>
+          <button type="button" class="nav-button right-button" style="background: url('assets/images/Right_arrow.svg') center/contain no-repeat;"></button>
+        </div>
         <div class="form-group">
           <div class="file-input-wrapper">
             <div class="file-input-button">ЗАГРУЗИТЬ КАРТИНКУ</div>
@@ -575,6 +635,47 @@ $currentConfig = [
   <script>
     window.templates = <?= json_encode($templates, JSON_UNESCAPED_SLASHES) ?>;
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
+
+    document.getElementById('geoSelectOptions').addEventListener('click', function(e) {
+      if (e.target.closest('.clear-geo-btn')) {
+        e.preventDefault();
+        e.stopPropagation();
+
+        const geoItem = e.target.closest('.select-item');
+        const geo = geoItem.dataset.value;
+        const currencySelect = document.getElementById('currencySelect');
+        const currency = currencySelect ? currencySelect.value : '';
+
+        if (!geo || !currency) {
+          console.error('Geo or currency not found', {geo, currency});
+          return;
+        }
+
+        const formData = new FormData();
+        formData.append('action', 'delete_template_image');
+        formData.append('geo', geo);
+        formData.append('currency', currency);
+
+        fetch('admin.php', {
+          method: 'POST',
+          body: formData
+        })
+        .then(response => response.json())
+        .then(data => {
+          if (data.success) {
+            geoItem.remove();
+            console.log('Image deleted successfully');
+          } else {
+            console.error('Error deleting image:', data.error);
+            alert('Ошибка удаления: ' + data.error);
+          }
+        })
+        .catch(error => {
+          console.error('Error:', error);
+          alert('Ошибка запроса: ' + error);
+        });
+      }
+    });
   </script>
   <script src="assets/js/script_admin.js"></script>
 </body>

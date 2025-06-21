@@ -7,7 +7,7 @@ Dotenv::createImmutable(dirname(__DIR__))->load();
 
 $url = parse_url($_ENV['DATABASE_URL']);
 if ($url === false || !isset($url['scheme'], $url['host'], $url['path'])) {
-    fwrite(STDERR, "Invalid DATABASE_URL\n");
+    error_log("Invalid DATABASE_URL");
     exit(1);
 }
 $host = $url['host'];
@@ -23,7 +23,7 @@ try {
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
     ]);
 } catch (PDOException $e) {
-    fwrite(STDERR, "DB Connection failed: " . $e->getMessage() . "\n");
+    error_log("DB Connection failed: " . $e->getMessage());
     exit(1);
 }
 

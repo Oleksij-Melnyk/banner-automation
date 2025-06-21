@@ -48,6 +48,7 @@ h1, h2 {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  position: relative;
 }
 
 input[type="text"],
@@ -98,13 +99,13 @@ select option {
 
 select option:checked {
   background-color: #F8F8FA;
-  color: #008000;
+  color: #0F917E;
 }
 
 button {
   padding: 12px;
   font-size: 14px;
-  background-color: #4F5900;
+  background-color: #BF1BE4;
   color: white;
   border: none;
   border-radius: 5px;
@@ -227,7 +228,7 @@ canvas {
 .form-group input[type="number"],
 .form-group select {
   width: 100%;
-  max-width: 191px;
+  max-width: 242px;
   box-sizing: border-box;
 }
 
@@ -250,7 +251,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
   width: 500px;
   background: none;
   padding: 0;
@@ -264,7 +265,7 @@ canvas {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 16px;
 }
 
 .preview-controls {
@@ -303,6 +304,7 @@ canvas {
   border-radius: 4px;
   cursor: pointer;
   font-size: 14px;
+  font-weight: 400;
   text-align: center;
   transition: background 0.2s;
   box-sizing: border-box;
@@ -331,16 +333,46 @@ canvas {
   position: relative;
 }
 
-.dropdown-with-button select {
-  flex: 1;
+.input-with-button {
+  position: relative;
+  width: 100%;
   min-width: 0;
+  display: none;
+}
+
+.input-with-button.active {
+  display: block;
+}
+
+#geoInput {
+  width: 100%;
   padding: 10px;
+  padding-right: 40px;
   font-size: 16px;
-  border: 1px solid #C1C1C1;
+  border: 1px solid #0F917E;
   border-radius: 8px;
   background-color: #fff;
   color: #000;
+  box-sizing: border-box;
+}
+
+.done-button {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  padding: 0;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.done-button img {
+  width: 20px;
+  height: 20px;
 }
 
 .add-button {
@@ -353,7 +385,6 @@ canvas {
   cursor: pointer;
   flex-shrink: 0;
   box-sizing: border-box;
-  transition: all 0.2s ease;
 }
 
 .add-button:hover {
@@ -377,14 +408,14 @@ canvas {
 
 .autocomplete-suggestions {
   position: absolute;
-  background: #222;
+  background: #fff;
   border: 1px solid #444;
   z-index: 10;
   max-height: 180px;
   overflow-y: auto;
   width: 100%;
-  color: #fff;
-  border-radius: 0 0 4px 4px;
+  color: #000;
+  border-radius: 4px;
   font-size: 15px;
   top: 100%;
   left: 0;
@@ -398,7 +429,7 @@ canvas {
 
 .autocomplete-suggestion:hover,
 .autocomplete-suggestion.active {
-  background: #444;
+  background: #c1c1c1;
 }
 
 .delete-template-btn {
@@ -477,15 +508,19 @@ canvas {
 }
 
 .template-name-display {
+  display: flex;
+  align-items: center;
   background: none;
-  border: none;
-  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 8px;
   font-size: 24px;
-  font-weight: bold;
+  font-weight: 700;
   color: inherit;
   outline: none;
   flex: 1;
   min-width: 0;
+  min-height: 36px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -517,20 +552,20 @@ canvas {
 
 .preview-buttons {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
+  flex-direction: row;
+  gap: 16px;
 }
 
 .preview-buttons button {
-  width: 400px;
+  width: 192px;
 }
 
 .upload-to-client-btn {
-  background-color: #4CAF50;
+  background-color: #063730;
   color: white;
   border: none;
-  padding: 10px 20px;
+  padding: 12px 20px;
+  font-size: 14px;
   cursor: pointer;
   transition: background-color 0.3s;
 }
@@ -547,20 +582,12 @@ canvas {
   display: flex;
   align-items: center;
   gap: 10px;
+  margin-bottom: 32px;
 }
 
 .template-name-wrapper {
   flex: 1;
   position: relative;
-}
-
-.template-name-display {
-  padding: 8px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  min-height: 36px;
-  display: flex;
-  align-items: center;
 }
 
 #templateName {
@@ -589,9 +616,172 @@ select option {
 
 select option:checked {
   background-color: #F8F8FA;
-  color: #008000;
+  color: #0F917E;
 }
 
 .dropdown-with-button input[type="text"]:focus {
   border-color: #0F917E;
+}
+
+.navigation-buttons {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.nav-button {
+  width: 40.8px;
+  height: 40.8px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  transition: all 0.2s ease;
+}
+
+.nav-button:hover {
+  opacity: 0.8;
+}
+
+.nav-button:active {
+  transform: scale(0.95);
+}
+
+.image-nav-buttons {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  flex-grow: 1;
+}
+
+.image-nav-button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  background-color: inherit;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 16px;
+  font-weight: bold;
+  color: #BBBBBB;
+  transition: all 0.2s ease;
+}
+
+.image-nav-button:hover {
+  background-color: #e0e0e0;
+}
+
+.image-nav-button:active {
+  transform: scale(0.95);
+}
+
+.image-nav-button.active {
+  background-color: #F3FF94;
+  color: #5E680B;
+}
+
+.custom-select {
+  position: relative;
+  width: 100%;
+}
+
+.select-selected {
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid #C1C1C1;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #000;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.select-selected::after {
+  content: '';
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 5px solid #000;
+  margin-left: 10px;
+}
+
+.select-items {
+  position: absolute;
+  background-color: #fff;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 99;
+  border: 1px solid #C1C1C1;
+  border-radius: 8px;
+  margin-top: 4px;
+  max-height: 300px;
+  overflow-y: auto;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.select-hide {
+  display: none;
+}
+
+.select-item {
+  padding: 5px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: background-color 0.2s;
+}
+
+.select-item:hover {
+  background-color: #F8F8FA;
+}
+
+.select-item.selected-geo {
+  background-color: #fff;
+  color: #0F917E;
+}
+
+.clear-geo-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0.5;
+  transition: opacity 0.2s;
+}
+
+.clear-geo-btn:hover {
+  opacity: 1;
+}
+
+.clear-geo-btn img {
+  width: 20px;
+  height: 20px;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.custom-select.active {
+  border: none;
+}
+
+.select-selected.active {
+  border: 1.5px solid #0F917E;
 }
