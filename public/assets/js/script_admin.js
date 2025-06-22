@@ -299,10 +299,53 @@
       const templateItem = e.target.closest('.template-item');
       if (!templateItem) return;
       
-      const templateId = parseInt(templateItem.dataset.id);
-      if (isNaN(templateId)) return;
+      const templateId = templateItem.dataset.id;
+      
+      if (templateId === 'new') {
+        // Обрабатываем новый шаблон
+        selectedTemplateId = null;
+        document.querySelectorAll('.template-item').forEach(item => {
+          item.classList.toggle('selected', item === templateItem);
+        });
+        
+        updateClientAccessButton(false);
+        document.getElementById('configForm').reset();
+        templateName.value = templateItem.dataset.name;
+        templateNameDisplay.textContent = templateItem.dataset.name;
+        colorInput.value = '';
+        rect.x = 0;
+        rect.y = 0;
+        geoList = [];
+        currencyList = [];
+        renderGeoList();
+        renderCurrencyList();
+        updateColorPreview();
 
-      loadTemplateData(templateId);
+        image = new Image();
+        image.crossOrigin = 'anonymous';
+        currentImageUrl = null;
+        ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+        canvasEl.style.backgroundImage = 'none';
+        draw();
+        fileInput.value = '';
+
+        // Очищаем цифры под канвасом
+        const imageNavButtonsContainer = document.querySelector('.image-nav-buttons');
+        if (imageNavButtonsContainer) imageNavButtonsContainer.innerHTML = '';
+
+        // Сбрасываем дропдауны
+        if (geoSelect) geoSelect.value = '';
+        if (geoSelectDisplay) geoSelectDisplay.textContent = 'Выберите гео';
+        if (currencySelect) currencySelect.value = '';
+
+        // Загружаем все валюты для подсказок
+        loadAllCurrencies();
+      } else {
+        // Обрабатываем существующий шаблон
+        const numericId = parseInt(templateId);
+        if (isNaN(numericId)) return;
+        loadTemplateData(numericId);
+      }
     }
   });
 
@@ -355,10 +398,28 @@
         item.classList.remove('selected');
     });
 
+    // Создаем новый элемент в списке шаблонов
+    const existingTemplates = templateList.querySelectorAll('.template-item');
+    const newTemplateNumber = existingTemplates.length + 1;
+    
+    const newTemplateItem = document.createElement('div');
+    newTemplateItem.className = 'template-item selected';
+    newTemplateItem.dataset.id = 'new';
+    newTemplateItem.dataset.name = `Шаблон ${newTemplateNumber}`;
+    newTemplateItem.innerHTML = `
+      <span>Шаблон ${newTemplateNumber}</span>
+      <button class="delete-template-btn" data-id="new" type="button">
+        <img src="assets/images/bin.svg" alt="delete" style="width: 24px; height: 24px;">
+      </button>
+    `;
+    
+    // Добавляем новый элемент в начало списка
+    templateList.insertBefore(newTemplateItem, templateList.firstChild);
+
     updateClientAccessButton(false);
     document.getElementById('configForm').reset();
-    templateName.value = '';
-    templateNameDisplay.textContent = 'Введите название шаблона';
+    templateName.value = `Шаблон ${newTemplateNumber}`;
+    templateNameDisplay.textContent = `Шаблон ${newTemplateNumber}`;
     colorInput.value = '';
     rect.x = 0;
     rect.y = 0;
@@ -372,8 +433,21 @@
     image.crossOrigin = 'anonymous';
     currentImageUrl = null;
     ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    canvasEl.style.backgroundImage = 'none';
     draw();
     fileInput.value = '';
+
+    // Очищаем цифры под канвасом
+    const imageNavButtonsContainer = document.querySelector('.image-nav-buttons');
+    if (imageNavButtonsContainer) imageNavButtonsContainer.innerHTML = '';
+
+    // Сбрасываем дропдауны
+    if (geoSelect) geoSelect.value = '';
+    if (geoSelectDisplay) geoSelectDisplay.textContent = 'Выберите гео';
+    if (currencySelect) currencySelect.value = '';
+
+    // Загружаем все валюты для подсказок
+    loadAllCurrencies();
   });
 
   addTemplateNameBtn.addEventListener('click', () => {
@@ -395,6 +469,13 @@
     
     if (this.value.trim()) {
         templateNameDisplay.textContent = this.value;
+        
+        // Обновляем название в списке шаблонов, если это новый шаблон
+        const selectedTemplateItem = document.querySelector('.template-item.selected');
+        if (selectedTemplateItem && selectedTemplateItem.dataset.id === 'new') {
+          selectedTemplateItem.dataset.name = this.value.trim();
+          selectedTemplateItem.querySelector('span').textContent = this.value.trim();
+        }
     } else {
         templateNameDisplay.textContent = 'Введите название шаблона';
     }
@@ -452,17 +533,34 @@
       const newGeo = geoInput.value.trim().toUpperCase();
       if (!newGeo) return;
 
-      // Add new geo to the list if it doesn't exist
-      if (!geoList.includes(newGeo)) {
+      if (geoList.includes(newGeo)) {
+        // Просто выбираем существующее гео, как из дропдауна
+        if (geoSelect) geoSelect.value = newGeo;
+        if (geoSelectDisplay) {
+          geoSelectDisplay.textContent = newGeo;
+          geoSelectDisplay.classList.remove('hidden');
+        }
+        // Если есть валюта для этого гео — выставляем её
+        const currency = countryCurrency[newGeo];
+        if (currency && currencySelect) {
+          currencySelect.value = currency;
+        }
+      } else {
+        // Добавляем как кастомное гео
         geoList.push(newGeo);
         renderGeoList();
-      }
-
-      // Select the new geo in the dropdown
-      if (geoSelect) geoSelect.value = newGeo;
-      if (geoSelectDisplay) {
-        geoSelectDisplay.textContent = newGeo;
-        geoSelectDisplay.classList.remove('hidden');
+        if (geoSelect) geoSelect.value = newGeo;
+        if (geoSelectDisplay) {
+          geoSelectDisplay.textContent = newGeo;
+          geoSelectDisplay.classList.remove('hidden');
+        }
+        // Если есть валюта для этого гео — добавляем в список и выставляем
+        const currency = countryCurrency[newGeo];
+        if (currency && !currencyList.includes(currency)) {
+          currencyList.push(currency);
+          renderCurrencyList();
+          if (currencySelect) currencySelect.value = currency;
+        }
       }
 
       // Hide input and show dropdown
@@ -630,23 +728,33 @@
       return;
     }
 
-    // Get all unique currencies from countryCurrency mapping
-    const currencies = [...new Set(Object.values(countryCurrency))];
-    
-    // Filter currencies that start with the input value and aren't already in the list
-    const matches = currencies.filter(
-      c => c.startsWith(val) && !currencyList.includes(c)
-    );
+    // Fetch currencies from database
+    fetch(`admin.php?action=get_currencies&search=${encodeURIComponent(val)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.length === 0) {
+          currencySuggestions.style.display = 'none';
+          return;
+        }
 
-    if (matches.length === 0) {
-      currencySuggestions.style.display = 'none';
-      return;
-    }
+        const matches = data
+          .map(item => item.currency)
+          .filter(currency => !currencyList.includes(currency));
 
-    currencySuggestions.innerHTML = matches.map(
-      c => `<div class="autocomplete-suggestion">${c}</div>`
-    ).join('');
-    currencySuggestions.style.display = 'block';
+        if (matches.length === 0) {
+          currencySuggestions.style.display = 'none';
+          return;
+        }
+
+        currencySuggestions.innerHTML = matches.map(
+          currency => `<div class="autocomplete-suggestion">${currency}</div>`
+        ).join('');
+        currencySuggestions.style.display = 'block';
+      })
+      .catch(error => {
+        console.error('Error fetching currencies:', error);
+        currencySuggestions.style.display = 'none';
+      });
   });
 
   // Add keyboard navigation for suggestions
@@ -849,18 +957,48 @@
     
     const reader = new FileReader();
     reader.onload = e => { 
-      const imageUrl = e.target.result;
-      image.src = imageUrl;
-      canvasEl.style.backgroundImage = `url(${imageUrl})`;
-      canvasEl.style.backgroundSize = 'contain';
-      canvasEl.style.backgroundPosition = 'center';
-      canvasEl.style.backgroundRepeat = 'no-repeat';
-      rect.x = 500;
-      rect.y = 500;
-      posXInput.value = 500;
-      posYInput.value = 500;
-      draw();
-      setTimeout(draw, 100);
+      const originalImageUrl = e.target.result;
+      
+      // Создаем временный canvas для изменения размера картинки до 1000x1000
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = 1000;
+      tempCanvas.height = 1000;
+      const tempCtx = tempCanvas.getContext('2d');
+      
+      const img = new Image();
+      img.onload = () => {
+        // Очищаем canvas
+        tempCtx.clearRect(0, 0, 1000, 1000);
+        
+        // Вычисляем размеры для центрирования картинки
+        const scale = Math.min(1000 / img.width, 1000 / img.height);
+        const scaledWidth = img.width * scale;
+        const scaledHeight = img.height * scale;
+        const offsetX = (1000 - scaledWidth) / 2;
+        const offsetY = (1000 - scaledHeight) / 2;
+        
+        // Рисуем картинку в центре canvas 1000x1000
+        tempCtx.drawImage(img, offsetX, offsetY, scaledWidth, scaledHeight);
+        
+        // Получаем URL измененной картинки
+        const resizedImageUrl = tempCanvas.toDataURL('image/png');
+        
+        // Устанавливаем измененную картинку
+        image.src = resizedImageUrl;
+        canvasEl.style.backgroundImage = `url(${resizedImageUrl})`;
+        canvasEl.style.backgroundSize = 'contain';
+        canvasEl.style.backgroundPosition = 'center';
+        canvasEl.style.backgroundRepeat = 'no-repeat';
+        
+        // Устанавливаем прямоугольник в центр
+        rect.x = 500;
+        rect.y = 500;
+        posXInput.value = 500;
+        posYInput.value = 500;
+        draw();
+        setTimeout(draw, 100);
+      };
+      img.src = originalImageUrl;
     };
     reader.readAsDataURL(f);
   });
@@ -1198,4 +1336,57 @@
   if (customSelect) customSelect.classList.remove('hidden');
   const inputWithButton = document.querySelector('.input-with-button');
   if (inputWithButton) inputWithButton.style.display = 'none';
+
+  // Function to load all currencies from database
+  function loadAllCurrencies() {
+    fetch('admin.php?action=get_countries&search=')
+      .then(res => res.json())
+      .then(data => {
+        data.forEach(item => {
+          countryCurrency[item.country_code] = item.currency;
+        });
+      })
+      .catch(error => {
+        console.error('Error loading currencies:', error);
+      });
+  }
+
+  // Load currencies on page load
+  loadAllCurrencies();
+
+  // Add click handlers for currency suggestions
+  if (currencySuggestions) {
+    currencySuggestions.addEventListener('mousedown', function(e) {
+      if (!e.target.classList.contains('autocomplete-suggestion')) return;
+      const currency = e.target.textContent;
+      
+      // Add new currency to the list if it doesn't exist
+      if (!currencyList.includes(currency)) {
+        currencyList.push(currency);
+        renderCurrencyList();
+      }
+
+      // Select the new currency in the dropdown
+      if (currencySelect) currencySelect.value = currency;
+      
+      // Hide input and show dropdown
+      if (currencyInput) currencyInput.style.display = 'none';
+      currencySuggestions.style.display = 'none';
+      if (currencySelect) currencySelect.style.display = 'block';
+      addCurrencyBtn.classList.remove('selected');
+    });
+  }
+
+  // Add document click handler to close input when clicking outside
+  document.addEventListener('click', function(e) {
+    const currencyContainer = document.querySelector('.form-group:has(#currencyInput)');
+    if (currencyInput.style.display === 'block' && 
+        !currencyContainer.contains(e.target) && 
+        e.target !== addCurrencyBtn) {
+      currencyInput.style.display = 'none';
+      currencySelect.style.display = 'block';
+      currencySuggestions.style.display = 'none';
+      addCurrencyBtn.classList.remove('selected');
+    }
+  });
 })();

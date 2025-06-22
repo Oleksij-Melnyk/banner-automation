@@ -578,6 +578,10 @@ canvas {
   border-left: 4px solid #4CAF50;
 }
 
+.template-item:not(.client-access) {
+  color: #F3C119;
+}
+
 .template-name-container {
   display: flex;
   align-items: center;

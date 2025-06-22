@@ -78,6 +78,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
         header('Content-Type: application/json');
         echo json_encode($countries);
         exit;
+    } elseif ($_GET['action'] === 'get_currencies') {
+        $search = $_GET['search'] ?? '';
+        error_log("Searching for currencies with prefix: " . $search);
+        
+        $stmt = $pdo->prepare("
+            SELECT DISTINCT currency 
+            FROM country_currencies 
+            WHERE LOWER(currency) LIKE LOWER(:search) || '%'
+            ORDER BY currency
+            LIMIT 20
+        ");
+        $stmt->execute([':search' => $search]);
+        $currencies = $stmt->fetchAll();
+        
+        error_log("Found currencies: " . json_encode($currencies));
+        
+        header('Content-Type: application/json');
+        echo json_encode($currencies);
+        exit;
     } elseif ($_GET['action'] === 'get_image') {
         $url = $_GET['url'] ?? '';
         if (empty($url)) {
@@ -223,20 +242,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception('Currency is required');
         }
 
-        // Check if geo exists, if not - add it
-        $stmt = $pdo->prepare("SELECT id FROM geos WHERE name = ?");
+        // Check if country already exists in country_currencies, if not - add it
+        $stmt = $pdo->prepare("SELECT 1 FROM country_currencies WHERE country = ?");
         $stmt->execute([$geo]);
         if (!$stmt->fetch()) {
-            $stmt = $pdo->prepare("INSERT INTO geos (name) VALUES (?)");
-            $stmt->execute([$geo]);
-        }
-
-        // Check if geo-currency pair exists, if not - add it
-        $stmt = $pdo->prepare("SELECT 1 FROM country_currencies WHERE country = ? AND currency = ?");
-        $stmt->execute([$geo, $currency]);
-        if (!$stmt->fetch()) {
+            // Country doesn't exist, add new geo-currency pair
             $stmt = $pdo->prepare("INSERT INTO country_currencies (country, currency) VALUES (?, ?)");
             $stmt->execute([$geo, $currency]);
+            
+            // Also add to geos table if not exists
+            $stmt = $pdo->prepare("SELECT id FROM geos WHERE name = ?");
+            $stmt->execute([$geo]);
+            if (!$stmt->fetch()) {
+                $stmt = $pdo->prepare("INSERT INTO geos (name) VALUES (?)");
+                $stmt->execute([$geo]);
+            }
         }
 
         $isUpdate = isset($_POST['template_id']) && $_POST['template_id'] > 0;
