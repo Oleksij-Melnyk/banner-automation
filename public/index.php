@@ -172,9 +172,8 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
           </div>
         </div>
         <div class="promo-block">
-          <label for="textSizeInput">Размер текста</label>
-          <input type="number" id="textSizeInput" value="45" placeholder="45" min="10" max="200">
-          
+          <!-- <label for="textSizeInput">Размер текста</label>
+          <input type="number" id="textSizeInput" value="45" placeholder="45" min="10" max="200"> -->
           <label for="textInput">Введи промокод</label>
           <input type="text" id="textInput" placeholder="PROMOCODE">
         </div>

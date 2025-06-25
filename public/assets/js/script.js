@@ -430,8 +430,12 @@
         select.appendChild(optionElement);
       }
     });
-    // Не выбираем ничего по умолчанию
-    select.value = '';
+    // Выбираем первый элемент по умолчанию, если есть
+    if (options.length > 0) {
+      select.value = options[0];
+    } else {
+      select.value = '';
+    }
   }
 
   function fillGeoAndCurrencyDropdowns() {
@@ -546,13 +550,10 @@
         ctx.rotate(-radians);
         let textColor = template.text_color || '#000000';
         if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
-        // Приоритет: значение из sizeInput, иначе из шаблона, иначе 45
-        let fontSize = 45;
-        if (sizeInput && sizeInput.value) {
-          fontSize = parseInt(sizeInput.value, 10) || fontSize;
-        } else if (template.text_size) {
-          fontSize = parseInt(template.text_size, 10) || fontSize;
-        }
+        // Новый расчет размера шрифта
+        let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
+        if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
+        if (fontSize < 10) fontSize = 10;
         ctx.font = `900 italic ${fontSize}px Inter`;
         ctx.fillStyle = textColor;
         ctx.textAlign = template.text_alignment || 'center';

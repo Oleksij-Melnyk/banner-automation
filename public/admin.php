@@ -557,7 +557,7 @@ $currentConfig = [
           </div>
           <div class="form-group">
             <label for="textInput">Промокод</label>
-            <input type="text" id="textInput" placeholder="Введите код">
+            <input type="text" id="textInput" placeholder="Введите код" value="PROMOCODE">
           </div>
         </div>
 
