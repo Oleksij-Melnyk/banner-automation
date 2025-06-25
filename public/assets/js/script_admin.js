@@ -955,6 +955,10 @@
       return;
     }
     
+    // Сохраняем текущие координаты, если они есть
+    const prevX = rect.x;
+    const prevY = rect.y;
+
     const reader = new FileReader();
     reader.onload = e => { 
       const originalImageUrl = e.target.result;
@@ -990,11 +994,11 @@
         canvasEl.style.backgroundPosition = 'center';
         canvasEl.style.backgroundRepeat = 'no-repeat';
         
-        // Устанавливаем прямоугольник в центр
-        rect.x = 500;
-        rect.y = 500;
-        posXInput.value = 500;
-        posYInput.value = 500;
+        // Если были координаты — сохраняем их, иначе по центру
+        rect.x = (typeof prevX === 'number' && !isNaN(prevX)) ? prevX : 500;
+        rect.y = (typeof prevY === 'number' && !isNaN(prevY)) ? prevY : 500;
+        posXInput.value = rect.x;
+        posYInput.value = rect.y;
         draw();
         setTimeout(draw, 100);
       };
