@@ -153,28 +153,26 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
       <div class="controls-panel">
         <div class="selectors">
           <div class="dropdown-block">
-            <label for="geoSelect">Гео</label>
+            <label for="geoSelect" data-i18n="geo">Гео</label>
             <select id="geoSelect" name="geoSelect">
             </select>
           </div>
           <div class="dropdown-block">
-            <label for="currencySelect">Валюта</label>
+            <label for="currencySelect" data-i18n="currency">Валюта</label>
             <select id="currencySelect" name="currencySelect">
             </select>
           </div>
           <div class="dropdown-block">
-            <label for="directionSelect">Выбери направление</label>
+            <label for="directionSelect" data-i18n="choose_direction">Выбери направление</label>
             <select id="directionSelect">
-              <option value="sport">Спорт</option>
-              <option value="casino">Казино</option>
-              <option value="universal">Универсальный</option>
+              <option value="sport" data-i18n="sport">Спорт</option>
+              <option value="casino" data-i18n="casino">Казино</option>
+              <option value="universal" data-i18n="universal">Универсальный</option>
             </select>
           </div>
         </div>
         <div class="promo-block">
-          <!-- <label for="textSizeInput">Размер текста</label>
-          <input type="number" id="textSizeInput" value="45" placeholder="45" min="10" max="200"> -->
-          <label for="textInput">Введи промокод</label>
+          <label for="textInput" data-i18n="enter_promocode">Введи промокод</label>
           <input type="text" id="textInput" placeholder="PROMOCODE">
         </div>
       </div>
@@ -182,11 +180,12 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     <div class="preview-panel-container">
       <div class="login-button-container">
         <button onclick="location.href='login.php'">LOG IN</button>
+        <button id="langSwitchBtn" style="margin-left: 16px;">RU</button>
       </div>
       <div class="preview-panel">
         <div class="display-mode-selector">
           <div class="display-mode-buttons">
-            <span>Режим отображения</span>
+            <span data-i18n="display_mode">Режим отображения</span>
             <button id="oneImageBtn" class="display-mode-button selected">
               <svg width="42" height="42" viewBox="0 0 42 42" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="0.5" y="0.5" width="41" height="41" rx="7.5" stroke="#C1C1C1"/>
@@ -215,9 +214,9 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
           <button class="select-all-btn" style="padding: 0; background: none; border: none; cursor: pointer;">
             <img src="assets/images/check_box_outline_blank.svg" alt="Select All" style="width: 28px; height: 28px;">
           </button>
-          <h2 style="margin: 0; font-size: 16px;">Select All</h2>
+          <h2 style="margin: 0; font-size: 16px;" data-i18n="select_all">Select All</h2>
         </div>
-        <button id="downloadBtn">СКАЧАТЬ <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
+        <button id="downloadBtn"><span data-i18n="download">СКАЧАТЬ</span> <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
       </div>
     </div>
   </div>

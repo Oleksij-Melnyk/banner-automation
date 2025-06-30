@@ -193,11 +193,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } elseif ($_POST['action'] === 'delete_template_image') {
                 $geo = $_POST['geo'] ?? '';
                 $currency = $_POST['currency'] ?? '';
+                $template_id = $_POST['template_id'] ?? '';
                 
-                if (!empty($geo) && !empty($currency)) {
+                if (!empty($geo) && !empty($currency) && !empty($template_id)) {
                     try {
-                        $stmt = $pdo->prepare("DELETE FROM template_images WHERE geo = :geo AND currency = :currency");
+                        $stmt = $pdo->prepare("DELETE FROM template_images WHERE template_id = :template_id AND geo = :geo AND currency = :currency");
                         $stmt->execute([
+                            ':template_id' => $template_id,
                             ':geo' => $geo,
                             ':currency' => $currency
                         ]);
@@ -652,50 +654,19 @@ $currentConfig = [
     </div>
   </div>
 
+  <div id="deleteImageModal" class="modal-overlay" style="display:none;">
+    <div class="modal-content">
+      <p>Вы уверены, что хотите удалить картинку?</p>
+      <div class="modal-actions">
+        <button id="confirmImageDeleteBtn" class="modal-confirm">Да</button>
+        <button id="cancelImageDeleteBtn" class="modal-cancel">Нет</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     window.templates = <?= json_encode($templates, JSON_UNESCAPED_SLASHES) ?>;
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
-
-    document.getElementById('geoSelectOptions').addEventListener('click', function(e) {
-      if (e.target.closest('.clear-geo-btn')) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const geoItem = e.target.closest('.select-item');
-        const geo = geoItem.dataset.value;
-        const currencySelect = document.getElementById('currencySelect');
-        const currency = currencySelect ? currencySelect.value : '';
-
-        if (!geo || !currency) {
-          console.error('Geo or currency not found', {geo, currency});
-          return;
-        }
-
-        const formData = new FormData();
-        formData.append('action', 'delete_template_image');
-        formData.append('geo', geo);
-        formData.append('currency', currency);
-
-        fetch('admin.php', {
-          method: 'POST',
-          body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-          if (data.success) {
-            geoItem.remove();
-            console.log('Image deleted successfully');
-          } else {
-            console.error('Error deleting image:', data.error);
-            alert('Ошибка удаления: ' + data.error);
-          }
-        })
-        .catch(error => {
-          console.error('Error:', error);
-          alert('Ошибка запроса: ' + error);
-        });
-      }
-    });
   </script>
   <script src="assets/js/script_admin.js"></script>
 </body>

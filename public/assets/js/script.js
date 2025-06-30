@@ -391,9 +391,17 @@
           throw new Error('Generated ZIP file is empty');
         }
 
+        // Формируем уникальное имя архива с промокодом
+        let promo = textInput && textInput.value ? textInput.value.trim().toUpperCase() : 'PROMO';
+        if (!promo) promo = 'PROMO';
+        const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
+        const val = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'VAL';
+        const napr = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'NAPRAVLENIE';
+        const zipFilename = `${promo}_${geo}_${val}_${napr}.zip`;
+
         const link = document.createElement('a');
         link.href = URL.createObjectURL(content);
-        link.download = 'promos.zip';
+        link.download = zipFilename;
         link.click();
         URL.revokeObjectURL(link.href);
       } catch (error) {
@@ -439,11 +447,28 @@
   }
 
   function fillGeoAndCurrencyDropdowns() {
-    // Собираем уникальные значения из window.templates
+    // Собираем уникальные значения гео из window.templates
     const geos = Array.from(new Set(window.templates.map(t => t.geo).filter(Boolean)));
-    const currencies = Array.from(new Set(window.templates.map(t => t.currency).filter(Boolean)));
     updateSelectOptions(geoSelect, geos, 'Выберите гео');
+    // При первом заполнении валюты — все, но после выбора гео — только подходящие
+    updateCurrencyDropdownForGeo();
+  }
+
+  function updateCurrencyDropdownForGeo() {
+    const selectedGeo = geoSelect.value;
+    let currencies = [];
+    if (selectedGeo) {
+      // Только валюты, которые есть для выбранного гео
+      currencies = Array.from(new Set(window.templates.filter(t => t.geo === selectedGeo).map(t => t.currency).filter(Boolean)));
+    } else {
+      // Если гео не выбрано — все валюты
+      currencies = Array.from(new Set(window.templates.map(t => t.currency).filter(Boolean)));
+    }
     updateSelectOptions(currencySelect, currencies, 'Выберите валюту');
+    // Если для выбранного гео только одна валюта — выбрать её автоматически
+    if (currencies.length === 1) {
+      currencySelect.value = currencies[0];
+    }
   }
 
   document.addEventListener('DOMContentLoaded', function() {
@@ -471,6 +496,7 @@
 
     geoSelect.addEventListener('change', function() {
       if (!isUpdating) {
+        updateCurrencyDropdownForGeo();
         loadGalleryImages();
       }
     });
@@ -496,6 +522,13 @@
     }
 
     selectDisplayMode('many');
+
+    const langBtn = document.getElementById('langSwitchBtn');
+    if (langBtn) {
+      langBtn.addEventListener('click', toggleLanguage);
+      // Установить язык при загрузке
+      setLanguage(localStorage.getItem('lang') || 'RU');
+    }
   });
 
   function drawOneImage(template) {
@@ -541,7 +574,7 @@
       ctx.fillStyle = rect.fill;
       ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
       ctx.restore();
-      // Текст
+
       const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
       if (txt) {
         ctx.save();
@@ -550,7 +583,6 @@
         ctx.rotate(-radians);
         let textColor = template.text_color || '#000000';
         if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
-        // Новый расчет размера шрифта
         let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
         if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
         if (fontSize < 10) fontSize = 10;
@@ -582,4 +614,46 @@
       });
     }
   });
+
+  const translations = {
+    RU: {
+      geo: 'Гео',
+      currency: 'Валюта',
+      choose_direction: 'Выбери направление',
+      sport: 'Спорт',
+      casino: 'Казино',
+      universal: 'Универсальный',
+      enter_promocode: 'Введи промокод',
+      display_mode: 'Режим отображения',
+      download: 'Скачать',
+      select_all: 'Выбрать всё',
+    },
+    ENG: {
+      geo: 'Geo',
+      currency: 'Currency',
+      choose_direction: 'Choose direction',
+      sport: 'Sport',
+      casino: 'Casino',
+      universal: 'Universal',
+      enter_promocode: 'Enter promocode',
+      display_mode: 'Display mode',
+      download: 'Download',
+      select_all: 'Select All',
+    }
+  };
+
+  function setLanguage(lang) {
+    localStorage.setItem('lang', lang);
+    document.getElementById('langSwitchBtn').textContent = lang;
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      el.textContent = translations[lang][key] || '';
+    });
+  }
+
+  function toggleLanguage() {
+    const current = localStorage.getItem('lang') || 'RU';
+    const next = current === 'RU' ? 'ENG' : 'RU';
+    setLanguage(next);
+  }
 })();

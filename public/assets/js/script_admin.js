@@ -19,6 +19,10 @@
   let isDragging = false;
   let dragOffset = { x: 0, y: 0 };
 
+  // --- Переменные для хранения geo/currency для удаления картинки ---
+  let imageDeleteGeo = null;
+  let imageDeleteCurrency = null;
+
   // Get DOM elements
   const fileInput = document.getElementById('custom_image');
   const textInput = document.getElementById('textInput');
@@ -576,6 +580,28 @@
         geoSuggestions.style.display = 'none';
       }
       addGeoBtn.classList.remove('selected');
+
+      // --- ОЧИСТКА canvas и чисел, если нет картинки для выбранных geo/currency ---
+      const template = window.templates.find(t => t.id === selectedTemplateId);
+      if (template && template.images && Array.isArray(template.images)) {
+        const currentGeo = geoSelect.value;
+        const currentCurrency = currencySelect.value;
+        const matchingImageIndex = template.images.findIndex(img =>
+          img.geo === currentGeo && img.currency === currentCurrency
+        );
+        if (matchingImageIndex === -1) {
+          // Нет картинки для выбранных geo/currency
+          displayImageSettings(null);
+          renderImageNavigationButtons(template.images, -1); // Снять выделение с чисел
+        }
+      }
+      // --- Программно вызываем change для geoSelect и currencySelect ---
+      if (geoSelect) {
+        geoSelect.dispatchEvent(new Event('change'));
+      }
+      if (currencySelect) {
+        currencySelect.dispatchEvent(new Event('change'));
+      }
     });
   }
 
@@ -1221,8 +1247,8 @@
       angleInput.value = 0;
       alignSelect.value = 'center';
       colorInput.value = '000000';
-      posXInput.value = 0;
-      posYInput.value = 0;
+      posXInput.value = 500;
+      posYInput.value = 500;
       currentImageUrl = null;
       canvasEl.style.backgroundImage = 'none';
       ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
@@ -1310,28 +1336,66 @@
           return;
         }
 
-        const formData = new FormData();
-        formData.append('action', 'delete_template_image');
-        formData.append('geo', geo);
-        formData.append('currency', currency);
+        // Сохраняем параметры для удаления и показываем модалку
+        imageDeleteGeo = geo;
+        imageDeleteCurrency = currency;
+        document.getElementById('deleteImageModal').style.display = 'flex';
+      }
+    });
+  }
 
-        fetch('admin.php', {
-          method: 'POST',
-          body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-          if (data.success) {
-            location.reload();
-          } else {
-            console.error('Error deleting image:', data.error);
-            alert('Ошибка удаления: ' + data.error);
-          }
-        })
-        .catch(error => {
-          console.error('Error:', error);
-          alert('Ошибка запроса: ' + error);
-        });
+  // --- Обработчики для модального окна удаления картинки ---
+  const deleteImageModal = document.getElementById('deleteImageModal');
+  const confirmImageDeleteBtn = document.getElementById('confirmImageDeleteBtn');
+  const cancelImageDeleteBtn = document.getElementById('cancelImageDeleteBtn');
+
+  if (confirmImageDeleteBtn) {
+    confirmImageDeleteBtn.addEventListener('click', function() {
+      if (!imageDeleteGeo || !imageDeleteCurrency || !selectedTemplateId) return;
+      const formData = new FormData();
+      formData.append('action', 'delete_template_image');
+      formData.append('geo', imageDeleteGeo);
+      formData.append('currency', imageDeleteCurrency);
+      formData.append('template_id', selectedTemplateId);
+      fetch('admin.php', {
+        method: 'POST',
+        body: formData
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          location.reload();
+        } else {
+          console.error('Error deleting image:', data.error);
+          alert('Ошибка удаления: ' + data.error);
+        }
+      })
+      .catch(error => {
+        console.error('Error:', error);
+        alert('Ошибка запроса: ' + error);
+      });
+      // Скрываем модалку и очищаем переменные
+      deleteImageModal.style.display = 'none';
+      imageDeleteGeo = null;
+      imageDeleteCurrency = null;
+    });
+  }
+
+  if (cancelImageDeleteBtn) {
+    cancelImageDeleteBtn.addEventListener('click', function() {
+      deleteImageModal.style.display = 'none';
+      imageDeleteGeo = null;
+      imageDeleteCurrency = null;
+    });
+  }
+
+  // Клик вне модалки — закрыть
+  if (deleteImageModal) {
+    deleteImageModal.addEventListener('click', function(e) {
+      if (e.target === deleteImageModal) {
+        deleteImageModal.style.display = 'none';
+        imageDeleteGeo = null;
+        imageDeleteCurrency = null;
       }
     });
   }
