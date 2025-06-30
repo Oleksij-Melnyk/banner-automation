@@ -148,8 +148,8 @@ canvas {
 button {
   padding: 12px 24px;
   font-size: 14px;
-  background-color: #4F5900;
-  color: white;
+  background-color: #C9D7E3;
+  color: rgb(0, 0, 0);
   border: none;
   border-radius: 5px;
   cursor: pointer;
@@ -157,7 +157,7 @@ button {
 }
 
 button:hover {
-  background-color: #3d4500;
+  background-color: #B5C4C2;
 }
 
 #downloadBtn {
@@ -165,6 +165,7 @@ button:hover {
   height: 42px;
   font-size: 16px;
   background-color: #063730;
+  color: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -314,4 +315,8 @@ button:hover {
   width: 400px;
   height: 30px;
   align-items: start;
+}
+
+.langSwitchBtn{
+  min-width: 80px;
 }

@@ -180,7 +180,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     <div class="preview-panel-container">
       <div class="login-button-container">
         <button onclick="location.href='login.php'">LOG IN</button>
-        <button id="langSwitchBtn" style="margin-left: 16px;">RU</button>
+        <button id="langSwitchBtn" style="margin-left: 16px; min-width: 80px;">RU</button>
       </div>
       <div class="preview-panel">
         <div class="display-mode-selector">
