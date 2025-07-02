@@ -580,21 +580,6 @@
         geoSuggestions.style.display = 'none';
       }
       addGeoBtn.classList.remove('selected');
-
-      // --- ОЧИСТКА canvas и чисел, если нет картинки для выбранных geo/currency ---
-      const template = window.templates.find(t => t.id === selectedTemplateId);
-      if (template && template.images && Array.isArray(template.images)) {
-        const currentGeo = geoSelect.value;
-        const currentCurrency = currencySelect.value;
-        const matchingImageIndex = template.images.findIndex(img =>
-          img.geo === currentGeo && img.currency === currentCurrency
-        );
-        if (matchingImageIndex === -1) {
-          // Нет картинки для выбранных geo/currency
-          displayImageSettings(null);
-          renderImageNavigationButtons(template.images, -1); // Снять выделение с чисел
-        }
-      }
       // --- Программно вызываем change для geoSelect и currencySelect ---
       if (geoSelect) {
         geoSelect.dispatchEvent(new Event('change'));
@@ -641,6 +626,13 @@
       const customSelect = document.querySelector('.custom-select');
       if (customSelect) customSelect.classList.remove('hidden');
       addGeoBtn.classList.remove('selected');
+      // --- Программно вызываем change для geoSelect и currencySelect ---
+      if (geoSelect) {
+        geoSelect.dispatchEvent(new Event('change'));
+      }
+      if (currencySelect) {
+        currencySelect.dispatchEvent(new Event('change'));
+      }
     });
   }
 

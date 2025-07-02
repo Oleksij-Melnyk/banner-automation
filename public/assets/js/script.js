@@ -229,6 +229,9 @@
         } else if (currentTemplate.text_size) {
           fontSize = parseInt(currentTemplate.text_size, 10) || fontSize;
         }
+        // Уменьшаем размер шрифта после 6 символа
+        if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
+        if (fontSize < 10) fontSize = 10;
         tempCtx.font = `900 italic ${fontSize}px Inter`;
         tempCtx.fillStyle = textColor;
         tempCtx.textAlign = currentTemplate.text_alignment || 'center';
