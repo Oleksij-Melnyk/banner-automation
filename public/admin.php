@@ -459,7 +459,7 @@ $currentConfig = [
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Админ-панель</title>
-  <link rel="stylesheet" href="assets/css/admin.css">
+  <link rel="stylesheet" href="dist/css/admin.bundle.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;900&display=swap" rel="stylesheet">
   <script src="https://cdn.jsdelivr.net/npm/fabric@5.2.4/dist/fabric.min.js"></script>
   <script>
@@ -668,6 +668,6 @@ $currentConfig = [
     window.templates = <?= json_encode($templates, JSON_UNESCAPED_SLASHES) ?>;
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
   </script>
-  <script src="assets/js/script_admin.js"></script>
+  <script src="dist/js/admin.bundle.js"></script>
 </body>
 </html>

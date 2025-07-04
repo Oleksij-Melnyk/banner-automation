@@ -1,3 +1,4 @@
+import '../css/index.css'
 (function() {
   const downloadBtn    = document.getElementById('downloadBtn');
   const textInput      = document.getElementById('textInput');

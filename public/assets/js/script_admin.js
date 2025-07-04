@@ -1,4 +1,7 @@
+import '../css/admin.css'
 (function() {
+  let currentImageUrl = null;
+  window.currentImageUrl = currentImageUrl;
   let image = new Image();
   image.crossOrigin = 'anonymous';
 
@@ -18,12 +21,9 @@
   let currentImageIndex = 0;
   let isDragging = false;
   let dragOffset = { x: 0, y: 0 };
-
-  // --- Переменные для хранения geo/currency для удаления картинки ---
   let imageDeleteGeo = null;
   let imageDeleteCurrency = null;
 
-  // Get DOM elements
   const fileInput = document.getElementById('custom_image');
   const textInput = document.getElementById('textInput');
   const sizeInput = document.getElementById('text_size');
@@ -54,7 +54,6 @@
   const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
   const uploadToClientBtn = document.getElementById('uploadToClientBtn');
 
-  // Initialize geoList and currencyList from config if available
   if (Array.isArray(config.geo_list)) {
     geoList = [...config.geo_list];
   }
@@ -62,7 +61,6 @@
     currencyList = [...config.currency_list];
   }
 
-  // Initialize custom dropdown functionality only if elements exist
   if (geoSelectDisplay && geoSelectOptions) {
     geoSelectDisplay.addEventListener('click', function(e) {
       e.stopPropagation();
@@ -98,7 +96,6 @@
       geoSelectDisplay.textContent = value;
       geoSelectOptions.classList.add('select-hide');
 
-      // Highlight selected geo after selection
       const items = geoSelectOptions.querySelectorAll('.select-item');
       items.forEach(item => {
         if (geoSelect && geoSelect.value === item.dataset.value) {
@@ -108,7 +105,6 @@
         }
       });
 
-      // Trigger change event to update image
       if (geoSelect) {
         const event = new Event('change');
         geoSelect.dispatchEvent(event);
@@ -116,7 +112,6 @@
     });
   }
 
-  // Select first template if available
   function selectFirstTemplate() {
     const firstTemplate = document.querySelector('.template-item');
     if (firstTemplate) {
@@ -139,14 +134,13 @@
       if (templateExists) {
         loadTemplateData(templateId);
         
-        // Restore specific image if index is saved
         if (lastImageIndex !== null) {
           const imageIndex = parseInt(lastImageIndex, 10);
           const template = window.templates.find(t => t.id === templateId);
           if (template && template.images && template.images.length > imageIndex) {
             setTimeout(() => {
               navigateToImage(imageIndex);
-            }, 200); // Small delay to ensure template is fully loaded
+            }, 200);
           }
         }
         return;
@@ -157,15 +151,12 @@
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
-      // Wait a bit for window.templates to be available
       setTimeout(restoreTemplateState, 100);
     });
   } else {
-    // If DOM is already loaded, wait for templates
     if (window.templates && Array.isArray(window.templates)) {
       restoreTemplateState();
     } else {
-      // Wait for templates to be loaded
       setTimeout(restoreTemplateState, 100);
     }
   }
@@ -184,7 +175,6 @@
           <img src="assets/images/clear.svg" alt="clear">
         </button>
       `;
-      // Highlight selected geo
       if (geoSelect && geoSelect.value === val) {
         div.classList.add('selected-geo');
       }
@@ -245,7 +235,6 @@
     templateNameDisplay.textContent = template.template_name;
     document.getElementById('directionSelect').value = template.direction;
 
-    // Parse images if it's a string
     if (typeof template.images === 'string') {
       try {
         const outerStr = template.images.replace(/^{|}$/g, '');
@@ -263,13 +252,11 @@
       }
     }
 
-    // Update geo and currency lists
     geoList = template.geo_list || [];
     currencyList = template.currency_list || [];
     renderGeoList();
     renderCurrencyList();
 
-    // Determine initial image to display based on geo/currency or default to first
     const currentGeo = geoSelect.value;
     const currentCurrency = currencySelect.value;
     let initialImageIndex = 0;
