@@ -111,7 +111,7 @@ import '../css/index.css'
     const filteredTemplates = window.templates.filter(template => {
       const hasGeo = !selectedGeo || template.geo === selectedGeo;
       const hasCurrency = !selectedCurrency || template.currency === selectedCurrency;
-      const hasDirection = !directionSelect.value || template.direction === directionSelect.value;
+      const hasDirection = !directionSelect.value || directionSelect.value === 'all' || template.direction === directionSelect.value;
       return hasGeo && hasCurrency && hasDirection;
     });
 
@@ -451,8 +451,13 @@ import '../css/index.css'
   }
 
   function fillGeoAndCurrencyDropdowns() {
-    // Собираем уникальные значения гео из window.templates
-    const geos = Array.from(new Set(window.templates.map(t => t.geo).filter(Boolean)));
+    // Фильтруем гео по выбранному направлению, если выбрано и не "all"
+    let filteredTemplates = window.templates;
+    if (directionSelect && directionSelect.value && directionSelect.value !== 'all') {
+      filteredTemplates = window.templates.filter(t => t.direction === directionSelect.value);
+    }
+    // Собираем уникальные значения гео из отфильтрованных шаблонов
+    const geos = Array.from(new Set(filteredTemplates.map(t => t.geo).filter(Boolean)));
     updateSelectOptions(geoSelect, geos, 'Выберите гео');
     // При первом заполнении валюты — все, но после выбора гео — только подходящие
     updateCurrencyDropdownForGeo();
@@ -521,6 +526,7 @@ import '../css/index.css'
 
     if (directionSelect) {
       directionSelect.addEventListener('change', function() {
+        fillGeoAndCurrencyDropdowns();
         loadGalleryImages();
       });
     }
@@ -532,6 +538,18 @@ import '../css/index.css'
       langBtn.addEventListener('click', toggleLanguage);
       // Установить язык при загрузке
       setLanguage(localStorage.getItem('lang') || 'RU');
+    }
+
+    // Добавляем вариант "все" в дропдаун направления
+    if (directionSelect) {
+      let hasAllOption = Array.from(directionSelect.options).some(opt => opt.value === 'all');
+      if (!hasAllOption) {
+        const allOption = document.createElement('option');
+        allOption.value = 'all';
+        allOption.textContent = 'Все';
+        directionSelect.insertBefore(allOption, directionSelect.firstChild);
+        directionSelect.value = 'all';
+      }
     }
   });
 
@@ -631,6 +649,7 @@ import '../css/index.css'
       display_mode: 'Режим отображения',
       download: 'Скачать',
       select_all: 'Выбрать всё',
+      all: 'Все',
     },
     ENG: {
       geo: 'Geo',
@@ -643,6 +662,7 @@ import '../css/index.css'
       display_mode: 'Display mode',
       download: 'Download',
       select_all: 'Select All',
+      all: 'All',
     }
   };
 

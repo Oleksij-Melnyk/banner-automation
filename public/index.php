@@ -168,6 +168,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
               <option value="sport" data-i18n="sport">Спорт</option>
               <option value="casino" data-i18n="casino">Казино</option>
               <option value="universal" data-i18n="universal">Универсальный</option>
+              <option value="all" data-i18n="all">Все</option>
             </select>
           </div>
         </div>

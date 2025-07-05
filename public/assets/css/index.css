@@ -272,7 +272,7 @@ button:hover {
 .login-button-container {
   display: flex;
   justify-content: flex-end;
-  margin: 20px 0px;
+  margin: 10px 0px;
   width: 100%;
 }
 
