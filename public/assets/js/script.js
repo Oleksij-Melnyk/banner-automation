@@ -166,7 +166,7 @@ import '../css/index.css'
       wrapper.classList.add('gallery-item-wrapper');
       
       const img = document.createElement('img');
-      img.src = template.image_url;
+      img.src = `https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)}`;
       img.alt = template.template_name || 'Template Image';
       img.setAttribute('data-template-id', template.id);
       img.setAttribute('data-image-id', template.image_id);
@@ -302,7 +302,7 @@ import '../css/index.css'
       link.href = tempCanvas.toDataURL('image/png');
       link.click();
     };
-    img.src = currentTemplate.image_url;
+    img.src = `https://d2hb29uzvgvt11.cloudfront.net/${currentTemplate.image_url.slice(-24)}`;
   }
 
   async function processInParallel(items, concurrencyLimit = 3) {
@@ -334,7 +334,7 @@ import '../css/index.css'
           await new Promise((resolve, reject) => {
             img.onload = resolve;
             img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
-            img.src = template.image_url;
+            img.src = `https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)}`;
           });
           tempCtx.clearRect(0, 0, 1000, 1000);
           tempCtx.drawImage(img, 0, 0, 1000, 1000);
@@ -597,7 +597,7 @@ import '../css/index.css'
   });
 
   function drawOneImage(template) {
-    canvas.style.backgroundImage = `url(${template.image_url})`;
+    canvas.style.backgroundImage = `url(https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)})`;
     canvas.style.backgroundSize = 'contain';
     canvas.style.backgroundPosition = 'center';
     canvas.style.backgroundRepeat = 'no-repeat';
