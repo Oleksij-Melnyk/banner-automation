@@ -1,4 +1,3 @@
-import '../css/index.css'
 (function() {
   const downloadBtn    = document.getElementById('downloadBtn');
   const textInput      = document.getElementById('textInput');
@@ -120,7 +119,7 @@ import '../css/index.css'
       wrapper.classList.add('gallery-item-wrapper');
       
       const img = document.createElement('img');
-      img.src = template.image_url;
+      img.src = `https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)}`;
       img.alt = template.template_name || 'Template Image';
       img.setAttribute('data-template-id', template.id);
       img.setAttribute('data-image-id', template.image_id);
@@ -179,8 +178,6 @@ import '../css/index.css'
 
   oneImageBtn?.addEventListener('click', () => selectDisplayMode('one'));
   manyImagesBtn?.addEventListener('click', () => selectDisplayMode('many'));
-
-  selectDisplayMode('many');
 
   function downloadImage() {
     if (!canvas || !currentTemplate) return;
@@ -258,7 +255,7 @@ import '../css/index.css'
       link.href = tempCanvas.toDataURL('image/png');
       link.click();
     };
-    img.src = `index.php?action=get_image&url=${encodeURIComponent(currentTemplate.image_url)}`;
+    img.src = `https://d2hb29uzvgvt11.cloudfront.net/${currentTemplate.image_url.slice(-24)}`;
   }
 
   async function processInParallel(items, concurrencyLimit = 3) {
@@ -290,7 +287,7 @@ import '../css/index.css'
           await new Promise((resolve, reject) => {
             img.onload = resolve;
             img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
-            img.src = `index.php?action=get_image&url=${encodeURIComponent(template.image_url)}`;
+            img.src = `https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)}`;
           });
           tempCtx.clearRect(0, 0, 1000, 1000);
           tempCtx.drawImage(img, 0, 0, 1000, 1000);
@@ -458,6 +455,7 @@ import '../css/index.css'
     }
     // Собираем уникальные значения гео из отфильтрованных шаблонов
     const geos = Array.from(new Set(filteredTemplates.map(t => t.geo).filter(Boolean)));
+    geos.sort((a, b) => a.localeCompare(b, 'ru'));
     updateSelectOptions(geoSelect, geos, 'Выберите гео');
     // При первом заполнении валюты — все, но после выбора гео — только подходящие
     updateCurrencyDropdownForGeo();
@@ -497,7 +495,7 @@ import '../css/index.css'
       if (data) {
         window.templates = data.templates;
         fillGeoAndCurrencyDropdowns();
-        loadGalleryImages();
+        selectDisplayMode('many');
       }
     });
 
@@ -531,8 +529,6 @@ import '../css/index.css'
       });
     }
 
-    selectDisplayMode('many');
-
     const langBtn = document.getElementById('langSwitchBtn');
     if (langBtn) {
       langBtn.addEventListener('click', toggleLanguage);
@@ -554,7 +550,7 @@ import '../css/index.css'
   });
 
   function drawOneImage(template) {
-    canvas.style.backgroundImage = `url(${template.image_url})`;
+    canvas.style.backgroundImage = `url(https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)})`;
     canvas.style.backgroundSize = 'contain';
     canvas.style.backgroundPosition = 'center';
     canvas.style.backgroundRepeat = 'no-repeat';
