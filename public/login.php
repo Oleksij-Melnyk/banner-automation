@@ -53,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             setAdminSession();
             $_SESSION['admin_id'] = $admin['id'];
             $_SESSION['admin_username'] = $admin['username'];
-            header('Location: admin.php');
+            header('Location: /admin');
             exit;
         } else {
             $error = "Неверное имя пользователя или пароль";

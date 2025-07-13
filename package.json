@@ -11,7 +11,8 @@
   "license": "ISC",
   "description": "",
   "devDependencies": {
-    "css-minimizer-webpack-plugin": "*"
+    "css-minimizer-webpack-plugin": "*",
+    "webpack-obfuscator": "^3.5.1"
   },
   "peerDependencies": {
     "css-loader": "^7.1.2",

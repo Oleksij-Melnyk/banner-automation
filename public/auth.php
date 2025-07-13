@@ -8,7 +8,7 @@ if (!isset($_SESSION['admin']) && isset($_COOKIE['admin_session'])) {
 
 function requireAdmin() {
     if (!isset($_SESSION['admin']) || !$_SESSION['admin']) {
-        header('Location: login.php');
+        header('Location: /login');
         exit;
     }
 }
