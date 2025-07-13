@@ -244,7 +244,7 @@ import '../css/index.css'
         height: 100,
         fill: 'rgba(255,0,0,0.0)'
       };
-      let angle = skewAngleInput ? parseFloat(skewAngleInput.value) : 0;
+      let angle = currentTemplate.skew_angle ? parseFloat(currentTemplate.skew_angle) : 0;
       const radians = angle * Math.PI / 180;
       const skewValue = Math.tan(radians);
       const centerX = rect.x;
@@ -550,6 +550,9 @@ import '../css/index.css'
 
     geoSelect.addEventListener('change', function() {
       if (!isUpdating) {
+        if (oneImageBtn && oneImageBtn.classList.contains('selected')) {
+          selectDisplayMode('many');
+        }
         updateCurrencyDropdownForGeo();
         loadGalleryImages();
       }
@@ -557,6 +560,9 @@ import '../css/index.css'
 
     currencySelect.addEventListener('change', function() {
       if (!isUpdating) {
+        if (oneImageBtn && oneImageBtn.classList.contains('selected')) {
+          selectDisplayMode('many');
+        }
         loadGalleryImages();
       }
     });
