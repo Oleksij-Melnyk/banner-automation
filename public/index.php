@@ -165,7 +165,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
           <div class="dropdown-block">
             <label for="directionSelect" data-i18n="choose_direction">Выбери направление</label>
             <select id="directionSelect">
-              <option value="all" data-i18n="all">Все</option>
+	      <option value="all" data-i18n="all">Все</option>
               <option value="sport" data-i18n="sport">Спорт</option>
               <option value="casino" data-i18n="casino">Казино</option>
               <option value="universal" data-i18n="universal">Универсальный</option>
@@ -226,6 +226,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     window.templates = <?php echo json_encode($templates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="dist/js/app.bundle.js"></script>
+  <script src="assets/js/script.js"></script>
 </body>
 </html>
