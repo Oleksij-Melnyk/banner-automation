@@ -163,6 +163,7 @@ import '../css/index.css'
       wrapper.classList.add('gallery-item-wrapper');
       
       const img = document.createElement('img');
+      img.crossOrigin = 'anonymous';
       img.src = `https://d2hb29uzvgvt11.cloudfront.net/${template.image_url.slice(-24)}`;
       img.alt = template.template_name || 'Template Image';
       img.setAttribute('data-template-id', template.id);
@@ -230,6 +231,7 @@ import '../css/index.css'
     tempCanvas.height = 1000;
     const tempCtx = tempCanvas.getContext('2d');
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = function() {
       // Ресайзим картинку на 1000x1000
       tempCtx.clearRect(0, 0, 1000, 1000);
@@ -328,6 +330,7 @@ import '../css/index.css'
           tempCanvas.height = 1000;
           const tempCtx = tempCanvas.getContext('2d');
           const img = new Image();
+          img.crossOrigin = 'anonymous';
           await new Promise((resolve, reject) => {
             img.onload = resolve;
             img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
@@ -600,6 +603,7 @@ import '../css/index.css'
     canvas.style.backgroundRepeat = 'no-repeat';
     const bgSrc = canvas.style.backgroundImage.slice(4, -1).replace(/"/g, "");
     const img = new Image();
+    img.crossOrigin = 'anonymous';
     img.onload = function() {
       // Ресайзим картинку на временный canvas 1000x1000
       const tempCanvas = document.createElement('canvas');
