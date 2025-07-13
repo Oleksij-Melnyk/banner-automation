@@ -302,7 +302,7 @@ import '../css/index.css'
       link.href = tempCanvas.toDataURL('image/png');
       link.click();
     };
-    img.src = `index.php?action=get_image&url=${encodeURIComponent(currentTemplate.image_url)}`;
+    img.src = currentTemplate.image_url;
   }
 
   async function processInParallel(items, concurrencyLimit = 3) {
@@ -334,7 +334,7 @@ import '../css/index.css'
           await new Promise((resolve, reject) => {
             img.onload = resolve;
             img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
-            img.src = `index.php?action=get_image&url=${encodeURIComponent(template.image_url)}`;
+            img.src = template.image_url;
           });
           tempCtx.clearRect(0, 0, 1000, 1000);
           tempCtx.drawImage(img, 0, 0, 1000, 1000);
