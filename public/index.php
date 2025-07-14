@@ -39,34 +39,6 @@ $s3 = new S3Client([
     ],
 ]);
 
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action']) && $_GET['action'] === 'get_image') {
-    $url = $_GET['url'] ?? '';
-    if (empty($url)) {
-        header('HTTP/1.1 400 Bad Request');
-        exit;
-    }
-
-    $decodedUrl = urldecode($url);
-    $filename = basename(parse_url($decodedUrl, PHP_URL_PATH));
-
-    try {
-        $result = $s3->getObject([
-            'Bucket' => $_ENV['S3_BUCKET'],
-            'Key'    => $filename
-        ]);
-
-        header('Content-Type: ' . $result['ContentType']);
-        header('Cache-Control: max-age=31536000, public');
-        header('Access-Control-Allow-Origin: *');
-        
-        echo $result['Body'];
-        exit;
-    } catch (Exception $e) {
-        header('HTTP/1.1 404 Not Found');
-        exit;
-    }
-}
-
 $images = $pdo->query(<<<'SQL'
     SELECT ti.id, ti.template_id, t.template_name, t.direction, ti.geo, ti.currency, ti.image_url, ti.text_size, ti.skew_angle, ti.text_alignment, ti.text_color, ti.position_x, ti.position_y
     FROM template_images ti

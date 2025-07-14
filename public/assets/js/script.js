@@ -1,47 +1,4 @@
 import '../css/index.css'
-/*
-  Как сделать, чтобы при первом заходе на сайт отображались только нужные картинки (по выбранным значениям в дропдаунах), а не все сразу:
-
-  1. После загрузки страницы с сервера в window.templates уже есть вся мета-информация о картинках (но не сами картинки!).
-     Пример:
-       <script>
-         window.templates = [...]; // массив объектов с geo, currency, direction, image_url и т.д.
-         window.allGeos = [...];   // все возможные гео
-         window.allCurrencies = [...]; // все возможные валюты
-       </script>
-
-  2. На клиенте (в JS):
-     - Сначала заполняем дропдауны "Гео", "Валюта", "Направление" из window.allGeos, window.allCurrencies и уникальных direction из window.templates.
-     - После этого вручную выставляем значения в селектах (например, первые в списке):
-         geoSelect.value = window.allGeos[0];
-         currencySelect.value = window.allCurrencies[0];
-         directionSelect.value = 'all';
-     - Только после этого вызываем функцию рендера галереи (например, onFiltersChange()), которая:
-         - Фильтрует window.templates по выбранным значениям geo, currency, direction.
-         - Вставляет в DOM только те <img>, которые соответствуют фильтру.
-         - Для <img> используем прямой src = t.image_url (без прокси).
-
-  3. Важно!
-     - Не вызывать рендер галереи (и не вставлять картинки) до того, как выставлены значения в селектах!
-     - Не делать selectDisplayMode('many') или onFiltersChange() до инициализации фильтров.
-     - Если вызвать рендер до заполнения селектов, фильтр будет пустой и покажет все картинки.
-    4. Итог:
-     - При первом заходе на сайт пользователь видит только картинки, соответствующие первым значениям в дропдаунах.
-     - Остальные картинки не загружаются и не отображаются, пока пользователь не выберет другие значения.
-     - Нет лишней нагрузки на браузер и сеть.
-
-  Пример правильной последовательности (JS):
-
-    fillSelect(geoSelect, window.allGeos);
-    fillSelect(currencySelect, window.allCurrencies);
-    fillSelect(directionSelect, ['all', ...directions]);
-    geoSelect.value = window.allGeos[0];
-    currencySelect.value = window.allCurrencies[0];
-    directionSelect.value = 'all';
-    onFiltersChange(); // только теперь!
-
-  // onFiltersChange фильтрует window.templates по выбранным значениям и вставляет только нужные картинки
-*/
 (function() {
   const downloadBtn    = document.getElementById('downloadBtn');
   const textInput      = document.getElementById('textInput');
@@ -224,6 +181,14 @@ import '../css/index.css'
   oneImageBtn?.addEventListener('click', () => selectDisplayMode('one'));
   manyImagesBtn?.addEventListener('click', () => selectDisplayMode('many'));
 
+  function logBannerDownload(localization, bannerCount) {
+    fetch('/log_download.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ localization, bannerCount })
+    });
+  }
+
   function downloadImage() {
     if (!canvas || !currentTemplate) return;
     const tempCanvas = document.createElement('canvas');
@@ -300,6 +265,8 @@ import '../css/index.css'
       link.download = filename;
       link.href = tempCanvas.toDataURL('image/png');
       link.click();
+      const localization = `${geo}_${cur}`;
+      logBannerDownload(localization, 1);
     };
     img.src = `https://d2hb29uzvgvt11.cloudfront.net/${currentTemplate.image_url.slice(-24)}`;
   }
@@ -452,6 +419,8 @@ import '../css/index.css'
         link.download = zipFilename;
         link.click();
         URL.revokeObjectURL(link.href);
+        const localization = `${geo}_${val}`;
+        logBannerDownload(localization, selectedItems.length);
       } catch (error) {
         console.error('Error creating zip:', error);
         alert('Произошла ошибка при создании архива. Пожалуйста, попробуйте еще раз.');
