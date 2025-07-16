@@ -468,7 +468,12 @@ $currentConfig = [
 <body>
   <div class="container">
     <div class="template-list">
-      <h2><img src="assets/images/ellipse.svg" alt="ellipse" style="width: 36px; height: 36px;"></h2>
+      <h2 style="display: flex; align-items: center; justify-content: space-between;">
+        <img src="assets/images/ellipse.svg" alt="ellipse" style="width: 36px; height: 36px;">
+        <a href="download_log.php" class="log-download-btn" style="margin-left: 16px; font-weight: bold; text-decoration: none; color: #333; border: 1px solid #888; border-radius: 6px; padding: 6px 16px; background: #f5f5f5; cursor: pointer;">
+          ЛОГ
+        </a>
+      </h2>
       <div id="templateList" class="template-list-store">
         <?php foreach ($templates as $tpl): ?>
           <div class="template-item <?php echo $tpl['client_access'] ? 'client-access' : ''; ?>"

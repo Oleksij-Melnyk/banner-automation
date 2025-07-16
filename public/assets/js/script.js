@@ -181,11 +181,11 @@ import '../css/index.css'
   oneImageBtn?.addEventListener('click', () => selectDisplayMode('one'));
   manyImagesBtn?.addEventListener('click', () => selectDisplayMode('many'));
 
-  function logBannerDownload(localization, bannerCount) {
+  function logBannerDownload(localization, bannerCount, promo) {
     fetch('/log_download.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ localization, bannerCount })
+      body: JSON.stringify({ localization, bannerCount, promo })
     });
   }
 
@@ -266,7 +266,7 @@ import '../css/index.css'
       link.href = tempCanvas.toDataURL('image/png');
       link.click();
       const localization = `${geo}_${cur}`;
-      logBannerDownload(localization, 1);
+      logBannerDownload(localization, 1, txt);
     };
     img.src = `https://d2hb29uzvgvt11.cloudfront.net/${currentTemplate.image_url.slice(-24)}`;
   }
@@ -420,7 +420,7 @@ import '../css/index.css'
         link.click();
         URL.revokeObjectURL(link.href);
         const localization = `${geo}_${val}`;
-        logBannerDownload(localization, selectedItems.length);
+        logBannerDownload(localization, selectedItems.length, promo);
       } catch (error) {
         console.error('Error creating zip:', error);
         alert('Произошла ошибка при создании архива. Пожалуйста, попробуйте еще раз.');

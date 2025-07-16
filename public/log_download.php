@@ -10,7 +10,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 $input = json_decode(file_get_contents('php://input'), true);
 $localization = $input['localization'] ?? 'unknown';
 $bannerCount = isset($input['bannerCount']) && is_numeric($input['bannerCount']) ? (int)$input['bannerCount'] : 1;
-
+$promo = $input['promo'] ?? 'unknown';
 function getUserIP() {
     if (!empty($_SERVER['HTTP_CLIENT_IP'])) {
         return $_SERVER['HTTP_CLIENT_IP'];
@@ -28,7 +28,7 @@ if (file_exists($logFile)) {
 }
 $date = date('Y-m-d H:i:s');
 $ip = getUserIP();
-$logLine = "$id | $date | $ip | $localization | $bannerCount\n";
+$logLine = "$id | $date | $ip | $localization | $bannerCount | $promo\n";
 file_put_contents($logFile, $logLine, FILE_APPEND | LOCK_EX);
 
 echo json_encode(['success' => true]); 
