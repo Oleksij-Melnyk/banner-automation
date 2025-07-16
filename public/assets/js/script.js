@@ -182,7 +182,8 @@ import '../css/index.css'
   manyImagesBtn?.addEventListener('click', () => selectDisplayMode('many'));
 
   function logBannerDownload(localization, bannerCount, promo) {
-    console.log({ localization, bannerCount, promo });
+    alert('logBannerDownload called');
+    console.log('Логируем:', {localization, bannerCount, promo});
     fetch('/log_download.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
