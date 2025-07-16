@@ -470,7 +470,7 @@ $currentConfig = [
     <div class="template-list">
       <h2 style="display: flex; align-items: center; justify-content: space-between;">
         <img src="assets/images/ellipse.svg" alt="ellipse" style="width: 36px; height: 36px;">
-        <a href="download_log.php" class="log-download-btn" style="margin-left: 16px; font-weight: bold; text-decoration: none; color: black; border: none; padding: 6px 16px; background: #c9d7e3 ; cursor: pointer;">
+        <a href="download_log.php" class="log-download-btn" style="margin-left: 16px; font-weight: bold; text-decoration: none; color: black; border: none; border-radius: 8px; padding: 6px 16px; background: #c9d7e3 ; cursor: pointer;">
           ЛОГ
         </a>
       </h2>
