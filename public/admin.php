@@ -4,7 +4,8 @@ declare(strict_types=1);
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/auth.php';
 use Dotenv\Dotenv;
-use Aws\S3\S3Client;
+// Удаляем инициализацию S3
+// use Aws\S3\S3Client;
 
 requireAdmin();
 
@@ -31,14 +32,15 @@ try {
     exit(1);
 }
 
-$s3 = new S3Client([
-    'version'     => 'latest',
-    'region'      => $_ENV['AWS_REGION'],
-    'credentials' => [
-        'key'    => $_ENV['AWS_ACCESS_KEY_ID'],
-        'secret' => $_ENV['AWS_SECRET_ACCESS_KEY'],
-    ],
-]);
+// Удаляем инициализацию S3
+// $s3 = new S3Client([
+//     'version'     => 'latest',
+//     'region'      => $_ENV['AWS_REGION'],
+//     'credentials' => [
+//         'key'    => $_ENV['AWS_ACCESS_KEY_ID'],
+//         'secret' => $_ENV['AWS_SECRET_ACCESS_KEY'],
+//     ],
+// ]);
 
 function generateRandomFilename(PDO $pdo, int $length = 20): string {
     do {
@@ -155,12 +157,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 foreach ($images as $image) {
                     if ($image['image_url'] && $image['image_url'] !== 'tmp') {
                         try {
+                            // Вместо $s3->deleteObject удаляем файл с диска
                             $filename = basename(parse_url($image['image_url'], PHP_URL_PATH));
                             if ($filename) {
-                                $s3->deleteObject([
-                                    'Bucket' => $_ENV['S3_BUCKET'],
-                                    'Key'    => $filename
-                                ]);
+                                $filePath = __DIR__ . '/uploads/' . $filename;
+                                if (file_exists($filePath)) {
+                                    unlink($filePath);
+                                }
                             }
                         } catch (Exception $e) {
                             error_log("Error deleting image from S3: " . $e->getMessage());
@@ -302,17 +305,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ];
                 $extension = $mimeToExt[$contentType] ?? 'jpg';
             }
-
             $filename = generateRandomFilename($pdo);
-            $bin = file_get_contents($_FILES['custom_image']['tmp_name']);
-            $result = $s3->putObject([
-                'Bucket'       => $_ENV['S3_BUCKET'],
-                'Key'          => $filename,
-                'Body'         => $bin,
-                'CacheControl' => 'max-age=86400, public',
-                'ContentType'  => $contentType,
-            ]);
-            $imageUrl = $result['ObjectURL'];
+            $targetPath = __DIR__ . '/uploads/' . $filename;
+            if (!move_uploaded_file($_FILES['custom_image']['tmp_name'], $targetPath)) {
+                throw new Exception('Ошибка при сохранении файла');
+            }
+            // Формируем URL для доступа через веб
+            $imageUrl = '/uploads/' . $filename;
         }
 
         // Check if image already exists for this geo/currency combination
@@ -346,18 +345,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $updateFields[] = 'image_url = :image_url';
                 $params[':image_url'] = $imageUrl;
 
-                // Delete old image from S3
+                // Вместо $s3->deleteObject удаляем файл с диска
                 if ($existingImage['image_url'] && $existingImage['image_url'] !== 'tmp') {
-                    try {
-                        $oldFilename = basename(parse_url($existingImage['image_url'], PHP_URL_PATH));
-                        if ($oldFilename) {
-                            $s3->deleteObject([
-                                'Bucket' => $_ENV['S3_BUCKET'],
-                                'Key'    => $oldFilename
-                            ]);
-                        }
-                    } catch (Exception $e) {
-                        error_log("Error deleting old image from S3: " . $e->getMessage());
+                    $oldFilename = basename(parse_url($existingImage['image_url'], PHP_URL_PATH));
+                    $oldFilePath = __DIR__ . '/uploads/' . $oldFilename;
+                    if (file_exists($oldFilePath)) {
+                        unlink($oldFilePath);
                     }
                 }
             }
