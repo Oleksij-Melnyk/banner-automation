@@ -2,7 +2,7 @@
 require __DIR__ . '/../vendor/autoload.php';
 require __DIR__ . '/auth.php';
 use Dotenv\Dotenv;
-use Aws\S3\S3Client;
+// use Aws\S3\S3Client;
 
 Dotenv::createImmutable(dirname(__DIR__))->load();
 
@@ -30,14 +30,14 @@ try {
     exit;
 }
 
-$s3 = new S3Client([
-    'version'     => 'latest',
-    'region'      => $_ENV['AWS_REGION'],
-    'credentials' => [
-        'key'    => $_ENV['AWS_ACCESS_KEY_ID'],
-        'secret' => $_ENV['AWS_SECRET_ACCESS_KEY'],
-    ],
-]);
+// $s3 = new S3Client([
+//     'version'     => 'latest',
+//     'region'      => $_ENV['AWS_REGION'],
+//     'credentials' => [
+//         'key'    => $_ENV['AWS_ACCESS_KEY_ID'],
+//         'secret' => $_ENV['AWS_SECRET_ACCESS_KEY'],
+//     ],
+// ]);
 
 $images = $pdo->query(<<<'SQL'
     SELECT ti.id, ti.template_id, t.template_name, t.direction, ti.geo, ti.currency, ti.image_url, ti.text_size, ti.skew_angle, ti.text_alignment, ti.text_color, ti.position_x, ti.position_y
