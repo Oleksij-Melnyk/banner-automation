@@ -1,4 +1,4 @@
-import '../css/index.css'
+//import '../css/index.css'
 (function() {
   const downloadBtn    = document.getElementById('downloadBtn');
   const textInput      = document.getElementById('textInput');
@@ -119,14 +119,37 @@ import '../css/index.css'
       const wrapper = document.createElement('div');
       wrapper.classList.add('gallery-item-wrapper');
       
-      const img = document.createElement('img');
-      img.crossOrigin = 'anonymous';
-      img.src = template.image_url;
-      img.alt = template.template_name || 'Template Image';
-      img.setAttribute('data-template-id', template.id);
-      img.setAttribute('data-image-id', template.image_id);
+      // Создаем превью для отображения
+      const preview = document.createElement('img');
+      preview.crossOrigin = 'anonymous';
       
-      img.addEventListener('click', function(e) {
+      // Проверяем, что у нас есть правильные URL
+      if (!template.preview_url && !template.image_url) {
+        console.error('Template missing both preview_url and image_url:', template);
+      }
+      
+      preview.src = template.preview_url || template.image_url; // fallback для совместимости
+      preview.alt = template.template_name || 'Template Preview';
+      preview.setAttribute('data-template-id', template.id);
+      preview.setAttribute('data-image-id', template.image_id);
+      
+      // Добавляем обработчики ошибок
+      preview.onerror = function() {
+        console.error('Failed to load image:', this.src);
+        this.style.display = 'none';
+        const errorDiv = document.createElement('div');
+        errorDiv.textContent = 'Ошибка загрузки изображения';
+        errorDiv.style.color = 'red';
+        errorDiv.style.padding = '20px';
+        errorDiv.style.textAlign = 'center';
+        wrapper.appendChild(errorDiv);
+      };
+      
+      preview.onload = function() {
+        console.log('Successfully loaded image:', this.src);
+      };
+      
+      preview.addEventListener('click', function(e) {
         if (e.button === 0) {
           selectDisplayMode('one');
           const spinner = document.querySelector('.spinner');
@@ -145,7 +168,7 @@ import '../css/index.css'
           if (currencySelect && template.currency) {
             currencySelect.value = template.currency;
           }
-          drawOneImage(currentTemplate);
+          drawOneVideo(currentTemplate);
           if (spinner) {
             spinner.style.display = 'none';
           }
@@ -172,7 +195,7 @@ import '../css/index.css'
         updateDownloadButtonState();
       });
       
-      wrapper.appendChild(img);
+      wrapper.appendChild(preview);
       galleryContainer.appendChild(wrapper);
     });
     updateDownloadButtonState();
@@ -189,94 +212,90 @@ import '../css/index.css'
     });
   }
 
-  function downloadImage() {
-    if (!canvas || !currentTemplate) return;
-    const tempCanvas = document.createElement('canvas');
-    tempCanvas.width = 1000;
-    tempCanvas.height = 1000;
-    const tempCtx = tempCanvas.getContext('2d');
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = function() {
-      // Ресайзим картинку на 1000x1000
-      tempCtx.clearRect(0, 0, 1000, 1000);
-      tempCtx.drawImage(img, 0, 0, 1000, 1000);
-      // RECT параметры
-      const rect = {
-        x: currentTemplate.position_x || 0,
-        y: currentTemplate.position_y || 0,
-        width: 450,
-        height: 100,
-        fill: 'rgba(255,0,0,0.0)'
-      };
-      let angle = currentTemplate.skew_angle ? parseFloat(currentTemplate.skew_angle) : 0;
-      const radians = angle * Math.PI / 180;
-      const skewValue = Math.tan(radians);
-      const centerX = rect.x;
-      const centerY = rect.y;
-      // Рисуем прямоугольник
-      tempCtx.save();
-      tempCtx.translate(centerX, centerY);
-      tempCtx.transform(1, 0, skewValue, 1, 0, 0);
-      tempCtx.rotate(-radians);
-      tempCtx.fillStyle = rect.fill;
-      tempCtx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
-      tempCtx.restore();
-      // Текст
-      const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
-      if (txt) {
-        tempCtx.save();
-        tempCtx.translate(centerX, centerY);
-        tempCtx.transform(1, 0, skewValue, 1, 0, 0);
-        tempCtx.rotate(-radians);
-        let textColor = currentTemplate.text_color || '#000000';
-        if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
-        // Приоритет: значение из sizeInput, иначе из currentTemplate, иначе 45
-        let fontSize = 45;
-        if (sizeInput && sizeInput.value) {
-          fontSize = parseInt(sizeInput.value, 10) || fontSize;
-        } else if (currentTemplate.text_size) {
-          fontSize = parseInt(currentTemplate.text_size, 10) || fontSize;
+  async function downloadVideo() {
+    if (!currentTemplate) return;
+    
+    const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+    if (!txt) {
+      alert('Пожалуйста, введите промокод');
+      return;
+    }
+    
+    if (!currentTemplate.video_url) {
+      alert('Видео файл не найден');
+      return;
+    }
+    
+    // Показываем спиннер
+    const spinner = document.querySelector('.spinner');
+    if (spinner) {
+      spinner.style.display = 'block';
+    }
+    
+    try {
+      // Отправляем запрос на обработку видео
+      const formData = new FormData();
+      formData.append('video_path', currentTemplate.video_url);
+      formData.append('promo_text', txt);
+      formData.append('text_size', sizeInput && sizeInput.value ? sizeInput.value : currentTemplate.text_size || 45);
+      formData.append('skew_angle', currentTemplate.skew_angle || 0);
+      formData.append('text_alignment', currentTemplate.text_alignment || 'center');
+      formData.append('text_color', currentTemplate.text_color || '#000000');
+      formData.append('position_x', currentTemplate.position_x || 0);
+      formData.append('position_y', currentTemplate.position_y || 0);
+      
+      const response = await fetch('/process_video.php', {
+        method: 'POST',
+        body: formData
+      });
+      
+      if (!response.ok) {
+        // Если ответ не успешный, пытаемся получить JSON с ошибкой
+        try {
+          const errorResult = await response.json();
+          throw new Error(errorResult.error || 'HTTP error: ' + response.status);
+        } catch (jsonError) {
+          throw new Error('HTTP error: ' + response.status);
         }
-        // Уменьшаем размер шрифта после 6 символа
-        if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-        if (fontSize < 10) fontSize = 10;
-        tempCtx.font = `900 italic ${fontSize}px Inter`;
-        tempCtx.fillStyle = textColor;
-        tempCtx.textAlign = currentTemplate.text_alignment || 'center';
-        tempCtx.textBaseline = 'middle';
-        let textX;
-        if (tempCtx.textAlign === 'left') {
-          textX = -rect.width/2;
-        } else if (tempCtx.textAlign === 'right') {
-          textX = rect.width/2;
-        } else {
-          textX = 0;
-        }
-        tempCtx.fillText(txt, textX, 0);
-        tempCtx.restore();
       }
-      // Скачивание
+      
+      // Получаем blob из ответа (видео поток)
+      const videoBlob = await response.blob();
+      
+      // Создаем ссылку для скачивания
       const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
       const cur = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'CUR';
       const dir = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'DIR';
-      const filename = `${txt}_${geo}_${cur}_${dir}.png`;
+      const filename = `${txt}_${geo}_${cur}_${dir}.mp4`;
+      
       const link = document.createElement('a');
       link.download = filename;
-      link.href = tempCanvas.toDataURL('image/png');
+      link.href = URL.createObjectURL(videoBlob);
       link.click();
+      
+      // Освобождаем память
+      URL.revokeObjectURL(link.href);
+      
       const localization = `${geo}_${cur}`;
       logBannerDownload(localization, 1, txt);
-    };
-    img.src = currentTemplate.image_url;
+    } catch (error) {
+      console.error('Error processing video:', error);
+      alert('Ошибка при обработке видео: ' + error.message);
+    } finally {
+      // Скрываем спиннер
+      if (spinner) {
+        spinner.style.display = 'none';
+      }
+    }
   }
 
-  async function processInParallel(items, concurrencyLimit = 3) {
+  async function processVideosInParallel(items, concurrencyLimit = 2) {
     const results = [];
     const chunks = [];
     for (let i = 0; i < items.length; i += concurrencyLimit) {
       chunks.push(items.slice(i, i + concurrencyLimit));
     }
+    
     for (const chunk of chunks) {
       const chunkPromises = chunk.map(async (item) => {
         try {
@@ -291,82 +310,57 @@ import '../css/index.css'
             console.error('Template not found for image ID:', imageId);
             return null;
           }
-          // Ресайзим картинку на 1000x1000
-          const tempCanvas = document.createElement('canvas');
-          tempCanvas.width = 1000;
-          tempCanvas.height = 1000;
-          const tempCtx = tempCanvas.getContext('2d');
-          const img = new Image();
-          img.crossOrigin = 'anonymous';
-          await new Promise((resolve, reject) => {
-            img.onload = resolve;
-            img.onerror = (e) => reject(new Error(`Image load error: ${e.message}`));
-            img.src = template.image_url;
-          });
-          tempCtx.clearRect(0, 0, 1000, 1000);
-          tempCtx.drawImage(img, 0, 0, 1000, 1000);
-          // RECT параметры
-          const rect = {
-            x: template.position_x || 0,
-            y: template.position_y || 0,
-            width: 450,
-            height: 100,
-            fill: 'rgba(255,0,0,0.0)'
-          };
-          let angle = template.skew_angle ? parseFloat(template.skew_angle) : 0;
-          const radians = angle * Math.PI / 180;
-          const skewValue = Math.tan(radians);
-          const centerX = rect.x;
-          const centerY = rect.y;
-          // Рисуем прямоугольник
-          tempCtx.save();
-          tempCtx.translate(centerX, centerY);
-          tempCtx.transform(1, 0, skewValue, 1, 0, 0);
-          tempCtx.rotate(-radians);
-          tempCtx.fillStyle = rect.fill;
-          tempCtx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
-          tempCtx.restore();
-          // Текст
+          
+          if (!template.video_url) {
+            console.error('Video URL not found for template:', template.id);
+            return null;
+          }
+          
           const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
-          if (txt) {
-            tempCtx.save();
-            tempCtx.translate(centerX, centerY);
-            tempCtx.transform(1, 0, skewValue, 1, 0, 0);
-            tempCtx.rotate(-radians);
-            let textColor = template.text_color || '#000000';
-            if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
-            // Размер шрифта по базе или спец. правилу
-            let fontSize = template.text_size ? parseInt(template.text_size, 10) : 46;
-            if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-            if (fontSize < 10) fontSize = 10; // минимальный размер
-            tempCtx.font = `900 italic ${fontSize}px Inter`;
-            tempCtx.fillStyle = textColor;
-            tempCtx.textAlign = template.text_alignment || 'center';
-            tempCtx.textBaseline = 'middle';
-            let textX;
-            if (tempCtx.textAlign === 'left') {
-              textX = -rect.width/2;
-            } else if (tempCtx.textAlign === 'right') {
-              textX = rect.width/2;
-            } else {
-              textX = 0;
+          if (!txt) {
+            console.error('Promo text is required');
+            return null;
+          }
+          
+          // Отправляем запрос на обработку видео
+          const formData = new FormData();
+          formData.append('video_path', template.video_url);
+          formData.append('promo_text', txt);
+          formData.append('text_size', sizeInput && sizeInput.value ? sizeInput.value : template.text_size || 45);
+          formData.append('skew_angle', template.skew_angle || 0);
+          formData.append('text_alignment', template.text_alignment || 'center');
+          formData.append('text_color', template.text_color || '#000000');
+          formData.append('position_x', template.position_x || 0);
+          formData.append('position_y', template.position_y || 0);
+          
+          const response = await fetch('/process_video.php', {
+            method: 'POST',
+            body: formData
+          });
+          
+          if (!response.ok) {
+            // Если ответ не успешный, пытаемся получить JSON с ошибкой
+            try {
+              const errorResult = await response.json();
+              throw new Error(errorResult.error || 'HTTP error: ' + response.status);
+            } catch (jsonError) {
+              throw new Error('HTTP error: ' + response.status);
             }
-            tempCtx.fillText(txt, textX, 0);
-            tempCtx.restore();
           }
-          const canvasBlob = await new Promise(resolve => tempCanvas.toBlob(resolve, 'image/png'));
-          if (!canvasBlob) {
-            throw new Error('Failed to create blob from canvas');
-          }
+          
+          // Получаем blob из ответа (видео поток)
+          const videoBlob = await response.blob();
+          
           return {
-            filename: `${txt}_${template.geo || 'GEO'}_${template.currency || 'CUR'}_${template.direction || 'DIR'}_${template.image_id}.png`,
-            blob: canvasBlob
+            filename: `${txt}_${template.geo || 'GEO'}_${template.currency || 'CUR'}_${template.direction || 'DIR'}_${template.image_id}.mp4`,
+            videoBlob: videoBlob
           };
         } catch (error) {
-          console.error('Error processing image:', error);
+          console.error('Error processing video:', error);
           return null;
         }
       });
+      
       const chunkResults = await Promise.all(chunkPromises);
       results.push(...chunkResults.filter(Boolean));
     }
@@ -375,7 +369,7 @@ import '../css/index.css'
 
   downloadBtn?.addEventListener('click', async () => {
     if (oneImageBtn?.classList.contains('selected')) {
-      downloadImage();
+      downloadVideo();
     } else if (manyImagesBtn?.classList.contains('selected')) {
       const selectedItems = document.querySelectorAll('.gallery-item-wrapper.selected');
       if (selectedItems.length === 0) {
@@ -390,35 +384,29 @@ import '../css/index.css'
       }
 
       try {
-        const zip = new JSZip();
-        const processedFiles = await processInParallel(Array.from(selectedItems));
+        const processedFiles = await processVideosInParallel(Array.from(selectedItems));
 
         if (processedFiles.length === 0) {
           throw new Error('No files were processed successfully');
         }
 
-        processedFiles.forEach(({ filename, blob }) => {
-          zip.file(filename, blob);
+        // Скачиваем каждое видео отдельно
+        processedFiles.forEach(({ filename, videoBlob }) => {
+          const link = document.createElement('a');
+          link.download = filename;
+          link.href = URL.createObjectURL(videoBlob);
+          link.click();
+          
+          // Освобождаем память
+          setTimeout(() => {
+            URL.revokeObjectURL(link.href);
+          }, 100);
         });
 
-        const content = await zip.generateAsync({ type: 'blob' });
-        if (!content || content.size === 0) {
-          throw new Error('Generated ZIP file is empty');
-        }
-
-        // Формируем уникальное имя архива с промокодом
-        let promo = textInput && textInput.value ? textInput.value.trim().toUpperCase() : 'PROMO';
-        if (!promo) promo = 'PROMO';
+        // Логируем скачивание
         const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
         const val = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'VAL';
-        const napr = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'NAPRAVLENIE';
-        const zipFilename = `${promo}_${geo}_${val}_${napr}.zip`;
-
-        const link = document.createElement('a');
-        link.href = URL.createObjectURL(content);
-        link.download = zipFilename;
-        link.click();
-        URL.revokeObjectURL(link.href);
+        const promo = textInput && textInput.value ? textInput.value.trim().toUpperCase() : 'PROMO';
         const localization = `${geo}_${val}`;
         logBannerDownload(localization, selectedItems.length, promo);
       } catch (error) {
@@ -430,6 +418,7 @@ import '../css/index.css'
   
   async function loadFreshData() {
     try {
+      console.log('Loading data from:', window.location.href);
       const response = await fetch(window.location.href, {
         headers: {
           'X-Requested-With': 'XMLHttpRequest'
@@ -439,8 +428,10 @@ import '../css/index.css'
         throw new Error('Network response was not ok');
       }
       const data = await response.json();
+      console.log('Received data:', data);
       return data;
     } catch (error) {
+      console.error('Error loading data:', error);
       return null;
     }
   }
@@ -510,6 +501,7 @@ import '../css/index.css'
     loadFreshData().then(data => {
       if (data) {
         window.templates = data.templates;
+
         fillGeoAndCurrencyDropdowns();
         selectDisplayMode('many');
       }
@@ -571,86 +563,81 @@ import '../css/index.css'
     }
   });
 
-  function drawOneImage(template) {
-    canvas.style.backgroundImage = `url(${template.image_url})`;
-    canvas.style.backgroundSize = 'contain';
-    canvas.style.backgroundPosition = 'center';
-    canvas.style.backgroundRepeat = 'no-repeat';
-    const bgSrc = canvas.style.backgroundImage.slice(4, -1).replace(/"/g, "");
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = function() {
-      // Ресайзим картинку на временный canvas 1000x1000
-      const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = 1000;
-      tempCanvas.height = 1000;
-      const tempCtx = tempCanvas.getContext('2d');
-      tempCtx.clearRect(0, 0, 1000, 1000);
-      tempCtx.drawImage(img, 0, 0, 1000, 1000);
-      // Теперь основной canvas
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(tempCanvas, 0, 0, 1000, 1000);
-      // scale всегда 1
-      const scale = 1;
-      const offsetX = 0;
-      const offsetY = 0;
-      // RECT параметры
-      const rect = {
-        x: template.position_x || 0,
-        y: template.position_y || 0,
-        width: 450,
-        height: 100,
-        fill: 'rgba(255,0,0,0.0)'
-      };
-      let angle = parseFloat(template.skew_angle) || 0;
-      const radians = angle * Math.PI / 180;
-      const skewValue = Math.tan(radians);
-      const centerX = offsetX + rect.x * scale;
-      const centerY = offsetY + rect.y * scale;
-      // Рисуем прямоугольник
+  function drawOneVideo(template) {
+    // Очищаем canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Показываем превью как фон
+    if (template.preview_url) {
+      canvas.style.backgroundImage = `url(${template.preview_url})`;
+      canvas.style.backgroundSize = 'contain';
+      canvas.style.backgroundPosition = 'center';
+      canvas.style.backgroundRepeat = 'no-repeat';
+    }
+    
+    // Рисуем рамку для текста
+    const rect = {
+      x: template.position_x || 0,
+      y: template.position_y || 0,
+      width: 450,
+      height: 100,
+      fill: 'rgba(255,0,0,0.1)' // Полупрозрачная рамка для видимости области текста
+    };
+    
+    let angle = parseFloat(template.skew_angle) || 0;
+    const radians = angle * Math.PI / 180;
+    const skewValue = Math.tan(radians);
+    const centerX = rect.x;
+    const centerY = rect.y;
+    
+    // Рисуем прямоугольник области текста
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.transform(1, 0, skewValue, 1, 0, 0);
+    ctx.rotate(-radians);
+    ctx.fillStyle = rect.fill;
+    ctx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+    ctx.restore();
+
+    // Рисуем текст промокода
+    const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+    if (txt) {
       ctx.save();
       ctx.translate(centerX, centerY);
       ctx.transform(1, 0, skewValue, 1, 0, 0);
       ctx.rotate(-radians);
-      ctx.fillStyle = rect.fill;
-      ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
-      ctx.restore();
-
-      const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
-      if (txt) {
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.transform(1, 0, skewValue, 1, 0, 0);
-        ctx.rotate(-radians);
-        let textColor = template.text_color || '#000000';
-        if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
-        let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
-        if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-        if (fontSize < 10) fontSize = 10;
-        ctx.font = `900 italic ${fontSize}px Inter`;
-        ctx.fillStyle = textColor;
-        ctx.textAlign = template.text_alignment || 'center';
-        ctx.textBaseline = 'middle';
-        let textX;
-        if (ctx.textAlign === 'left') {
-          textX = -rect.width/2 * scale;
-        } else if (ctx.textAlign === 'right') {
-          textX = rect.width/2 * scale;
-        } else {
-          textX = 0;
-        }
-        ctx.fillText(txt, textX, 0);
-        ctx.restore();
+      
+      let textColor = template.text_color || '#000000';
+      if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+      
+      let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
+      if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
+      if (fontSize < 10) fontSize = 10;
+      
+      ctx.font = `900 italic ${fontSize}px Inter`;
+      ctx.fillStyle = textColor;
+      ctx.textAlign = template.text_alignment || 'center';
+      ctx.textBaseline = 'middle';
+      
+      let textX;
+      if (ctx.textAlign === 'left') {
+        textX = -rect.width/2;
+      } else if (ctx.textAlign === 'right') {
+        textX = rect.width/2;
+      } else {
+        textX = 0;
       }
-    };
-    img.src = bgSrc;
+      
+      ctx.fillText(txt, textX, 0);
+      ctx.restore();
+    }
   }
 
   [textInput, sizeInput, skewAngleInput].forEach(el => {
     if (el) {
       el.addEventListener('input', () => {
         if (oneImageBtn && oneImageBtn.classList.contains('selected') && currentTemplate) {
-          drawOneImage(currentTemplate);
+          drawOneVideo(currentTemplate);
         }
       });
     }
@@ -666,7 +653,7 @@ import '../css/index.css'
       universal: 'Универсальный',
       enter_promocode: 'Введи промокод',
       display_mode: 'Режим отображения',
-      download: 'Скачать',
+      download: 'Создать видео',
       select_all: 'Выбрать всё',
       all: 'Все',
     },
@@ -679,7 +666,7 @@ import '../css/index.css'
       universal: 'Universal',
       enter_promocode: 'Enter promocode',
       display_mode: 'Display mode',
-      download: 'Download',
+      download: 'Create Video',
       select_all: 'Select All',
       all: 'All',
     }

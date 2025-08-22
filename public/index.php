@@ -49,6 +49,14 @@ SQL)->fetchAll();
 
 $templates = [];
 foreach ($images as $image) {
+    // Получаем путь к видео на основе пути к превью
+    $videoUrl = '';
+    if ($image['image_url'] && $image['image_url'] !== 'tmp') {
+        $previewFilename = basename(parse_url($image['image_url'], PHP_URL_PATH));
+        $videoFilename = pathinfo($previewFilename, PATHINFO_FILENAME) . '.mp4';
+        $videoUrl = '/uploads/videos/' . $videoFilename;
+    }
+    
     $templates[] = [
         'id' => $image['template_id'],
         'image_id' => $image['id'],
@@ -56,7 +64,9 @@ foreach ($images as $image) {
         'direction' => $image['direction'],
         'geo' => $image['geo'],
         'currency' => $image['currency'],
-        'image_url' => $image['image_url'],
+        'image_url' => $image['image_url'], // Оставляем оригинальное поле для совместимости
+        'preview_url' => $image['image_url'], // Превью для отображения
+        'video_url' => $videoUrl, // Путь к видео для обработки
         'text_size' => $image['text_size'],
         'skew_angle' => $image['skew_angle'],
         'text_alignment' => $image['text_alignment'],
@@ -65,6 +75,8 @@ foreach ($images as $image) {
         'position_y' => $image['position_y'],
     ];
 }
+
+
 
 $allGeos = [];
 $allCurrencies = [];
@@ -100,7 +112,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Создание креатива</title>
+  <title>Создание видео с промокодом</title>
   <link rel="stylesheet" href="dist/css/app.bundle.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;900&display=swap" rel="stylesheet">
   <style>
@@ -121,7 +133,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
 <body>
   <div class="container">
     <div class="client-panel">
-      <h1>CLIENT PANEL</h1>
+      <h1>VIDEO GENERATOR</h1>
       <div class="controls-panel">
         <div class="selectors">
           <div class="dropdown-block">
@@ -189,7 +201,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
           </button>
           <h2 style="margin: 0; font-size: 16px;" data-i18n="select_all">Select All</h2>
         </div>
-        <button id="downloadBtn"><span data-i18n="download">СКАЧАТЬ</span> <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
+        <button id="downloadBtn"><span data-i18n="download">СОЗДАТЬ ВИДЕО</span> <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
       </div>
     </div>
   </div>
@@ -198,6 +210,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     window.templates = <?php echo json_encode($templates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="dist/js/app.bundle.js"></script>
+  <script src="assets/js/script.js"></script>
 </body>
 </html>

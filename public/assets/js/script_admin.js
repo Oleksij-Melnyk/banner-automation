@@ -1,4 +1,4 @@
-import '../css/admin.css'
+//import '../css/admin.css'
 (function() {
   let currentImageUrl = null;
   window.currentImageUrl = currentImageUrl;

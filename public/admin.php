@@ -50,7 +50,7 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
         for ($i = 0; $i < $length; $i++) {
             $str .= $chars[random_int(0, $max)];
         }
-        $filename = $str . '.png';
+        $filename = $str . '.mp4';
         
         $stmt = $pdo->prepare("SELECT COUNT(*) FROM template_images WHERE image_url LIKE ?");
         $stmt->execute(['%' . $filename]);
@@ -58,6 +58,30 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
     } while ($exists > 0);
     
     return $filename;
+}
+
+function extractVideoThumbnail($videoPath, $thumbnailPath, $time = '00:00:01'): bool {
+    // Путь к FFmpeg в Windows
+    $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
+    $ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+    
+    // Проверяем существование файла
+    if (!file_exists($ffmpegPath)) {
+        // Пробуем найти в PATH
+        $ffmpegPath = 'ffmpeg';
+    }
+    
+    $command = sprintf(
+        '"%s" -i "%s" -ss %s -vframes 1 -q:v 2 "%s" 2>&1',
+        $ffmpegPath,
+        $videoPath,
+        $time,
+        $thumbnailPath
+    );
+    
+    exec($command, $output, $returnCode);
+    
+    return $returnCode === 0 && file_exists($thumbnailPath);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
@@ -153,20 +177,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare("DELETE FROM template_images WHERE template_id = ?")->execute([$template_id]);
                 $pdo->prepare("DELETE FROM templates WHERE id = ?")->execute([$template_id]);
 
-                // Delete images from S3
+                // Delete videos and previews from disk
                 foreach ($images as $image) {
                     if ($image['image_url'] && $image['image_url'] !== 'tmp') {
                         try {
-                            // Вместо $s3->deleteObject удаляем файл с диска
-                            $filename = basename(parse_url($image['image_url'], PHP_URL_PATH));
-                            if ($filename) {
-                                $filePath = __DIR__ . '/uploads/' . $filename;
-                                if (file_exists($filePath)) {
-                                    unlink($filePath);
+                            // Удаляем превью
+                            $previewFilename = basename(parse_url($image['image_url'], PHP_URL_PATH));
+                            if ($previewFilename) {
+                                $previewPath = __DIR__ . '/uploads/previews/' . $previewFilename;
+                                if (file_exists($previewPath)) {
+                                    unlink($previewPath);
+                                }
+                            }
+                            
+                            // Удаляем видео (используем то же имя файла но с расширением .mp4)
+                            $videoFilename = pathinfo($previewFilename, PATHINFO_FILENAME) . '.mp4';
+                            if ($videoFilename) {
+                                $videoPath = __DIR__ . '/uploads/videos/' . $videoFilename;
+                                if (file_exists($videoPath)) {
+                                    unlink($videoPath);
                                 }
                             }
                         } catch (Exception $e) {
-                            error_log("Error deleting image from S3: " . $e->getMessage());
+                            error_log("Error deleting video files: " . $e->getMessage());
                         }
                     }
                 }
@@ -298,20 +331,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $extension = pathinfo($originalName, PATHINFO_EXTENSION);
             if (empty($extension)) {
                 $mimeToExt = [
-                    'image/jpeg' => 'jpg',
-                    'image/png' => 'png',
-                    'image/gif' => 'gif',
-                    'image/webp' => 'webp'
+                    'video/mp4' => 'mp4',
+                    'video/avi' => 'avi',
+                    'video/mov' => 'mov',
+                    'video/wmv' => 'wmv',
+                    'video/flv' => 'flv',
+                    'video/webm' => 'webm'
                 ];
-                $extension = $mimeToExt[$contentType] ?? 'jpg';
+                $extension = $mimeToExt[$contentType] ?? 'mp4';
             }
+            
+            // Проверяем, что это видео файл
+            $allowedVideoExtensions = ['mp4', 'avi', 'mov', 'wmv', 'flv', 'webm'];
+            if (!in_array(strtolower($extension), $allowedVideoExtensions)) {
+                throw new Exception('Разрешены только видео файлы');
+            }
+            
             $filename = generateRandomFilename($pdo);
-            $targetPath = __DIR__ . '/uploads/' . $filename;
-            if (!move_uploaded_file($_FILES['custom_image']['tmp_name'], $targetPath)) {
-                throw new Exception('Ошибка при сохранении файла');
+            $videoPath = __DIR__ . '/uploads/videos/' . $filename;
+            $thumbnailPath = __DIR__ . '/uploads/previews/' . pathinfo($filename, PATHINFO_FILENAME) . '.jpg';
+            
+            // Создаем папки если их нет
+            if (!is_dir(__DIR__ . '/uploads/videos/')) {
+                mkdir(__DIR__ . '/uploads/videos/', 0755, true);
             }
-            // Формируем URL для доступа через веб
-            $imageUrl = '/uploads/' . $filename;
+            if (!is_dir(__DIR__ . '/uploads/previews/')) {
+                mkdir(__DIR__ . '/uploads/previews/', 0755, true);
+            }
+            
+            if (!move_uploaded_file($_FILES['custom_image']['tmp_name'], $videoPath)) {
+                throw new Exception('Ошибка при сохранении видео файла');
+            }
+            
+            // Извлекаем превью из видео
+            if (!extractVideoThumbnail($videoPath, $thumbnailPath)) {
+                throw new Exception('Ошибка при создании превью видео');
+            }
+            
+            // Формируем URL для доступа через веб (используем превью для отображения)
+            $imageUrl = '/uploads/previews/' . pathinfo($filename, PATHINFO_FILENAME) . '.jpg';
         }
 
         // Check if image already exists for this geo/currency combination
@@ -340,20 +398,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':id' => $existingImage['id']
             ];
 
-            // Only update image_url if a new image was uploaded
-            if (isset($imageUrl)) {
-                $updateFields[] = 'image_url = :image_url';
-                $params[':image_url'] = $imageUrl;
+                            // Only update image_url if a new video was uploaded
+                if (isset($imageUrl)) {
+                    $updateFields[] = 'image_url = :image_url';
+                    $params[':image_url'] = $imageUrl;
 
-                // Вместо $s3->deleteObject удаляем файл с диска
-                if ($existingImage['image_url'] && $existingImage['image_url'] !== 'tmp') {
-                    $oldFilename = basename(parse_url($existingImage['image_url'], PHP_URL_PATH));
-                    $oldFilePath = __DIR__ . '/uploads/' . $oldFilename;
-                    if (file_exists($oldFilePath)) {
-                        unlink($oldFilePath);
+                    // Удаляем старые файлы с диска
+                    if ($existingImage['image_url'] && $existingImage['image_url'] !== 'tmp') {
+                        $oldPreviewFilename = basename(parse_url($existingImage['image_url'], PHP_URL_PATH));
+                        $oldPreviewPath = __DIR__ . '/uploads/previews/' . $oldPreviewFilename;
+                        if (file_exists($oldPreviewPath)) {
+                            unlink($oldPreviewPath);
+                        }
+                        
+                        $oldVideoFilename = pathinfo($oldPreviewFilename, PATHINFO_FILENAME) . '.mp4';
+                        $oldVideoPath = __DIR__ . '/uploads/videos/' . $oldVideoFilename;
+                        if (file_exists($oldVideoPath)) {
+                            unlink($oldVideoPath);
+                        }
                     }
                 }
-            }
 
             $sql = "UPDATE template_images SET " . implode(', ', $updateFields) . " WHERE id = :id";
             $stmt = $pdo->prepare($sql);
@@ -630,8 +694,8 @@ $currentConfig = [
         </div>
         <div class="form-group">
           <div class="file-input-wrapper">
-            <div class="file-input-button">ЗАГРУЗИТЬ КАРТИНКУ</div>
-            <input type="file" name="custom_image" id="custom_image" accept="image/*" form="configForm">
+            <div class="file-input-button">ЗАГРУЗИТЬ ВИДЕО</div>
+            <input type="file" name="custom_image" id="custom_image" accept="video/*" form="configForm">
           </div>
         </div>
         <div class="preview-buttons">
@@ -666,6 +730,6 @@ $currentConfig = [
     window.templates = <?= json_encode($templates, JSON_UNESCAPED_SLASHES) ?>;
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
   </script>
-  <script src="dist/js/admin.bundle.js"></script>
+  <script src="assets/js/script_admin.js"></script>
 </body>
 </html>
