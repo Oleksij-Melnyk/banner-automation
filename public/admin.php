@@ -62,8 +62,9 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
 
 function extractVideoThumbnail($videoPath, $thumbnailPath, $time = '00:00:01'): bool {
     // Путь к FFmpeg в Windows
-    $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
-    $ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+    //$localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
+    //$ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+    $ffmpegPath = '/usr/bin/ffmpeg';
     
     // Проверяем существование файла
     if (!file_exists($ffmpegPath)) {
