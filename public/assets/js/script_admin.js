@@ -4,6 +4,13 @@
   window.currentImageUrl = currentImageUrl;
   let image = new Image();
   image.crossOrigin = 'anonymous';
+  
+  // Video-related variables
+  const previewVideo = document.getElementById('previewVideo');
+  const playPauseBtn = document.getElementById('playPauseBtn');
+  let isRendering = false;
+  let rafId = null;
+  let currentVideoUrl = null;
 
   let rect = {
     x: 0,
@@ -862,11 +869,24 @@
       return;
     }
     ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-    const { scale, offsetX, offsetY } = getScaleOffsets();    
-    const bgImage = new Image();
-    bgImage.src = canvasEl.style.backgroundImage.slice(4, -1).replace(/"/g, "");
-    ctx.drawImage(bgImage, offsetX, offsetY, image.width * scale, image.height * scale);
+    
+    // Если есть фоновое изображение, рисуем его
+    if (canvasEl.style.backgroundImage && canvasEl.style.backgroundImage !== 'none') {
+      const { scale, offsetX, offsetY } = getScaleOffsets();    
+      const bgImage = new Image();
+      bgImage.src = canvasEl.style.backgroundImage.slice(4, -1).replace(/"/g, "");
+      bgImage.onload = () => {
+        ctx.drawImage(bgImage, offsetX, offsetY, image.width * scale, image.height * scale);
+        drawTextAndRect();
+      };
+    } else {
+      drawTextAndRect();
+    }
+  }
 
+  function drawTextAndRect() {
+    const { scale, offsetX, offsetY } = getScaleOffsets();
+    
     let angle = parseFloat(angleInput.value);
     if (isNaN(angle)) {
       angle = (typeof config.skew_angle === 'number' ? config.skew_angle : 0);
@@ -906,6 +926,123 @@
       ctx.fillText(text, textX, 0);
       ctx.restore();
     }
+  }
+
+  // Video functions
+  function getContainDrawParams(mediaWidth, mediaHeight, canvasWidth, canvasHeight) {
+    const mediaAspect = mediaWidth / mediaHeight;
+    const canvasAspect = canvasWidth / canvasHeight;
+    let drawWidth, drawHeight;
+    if (mediaAspect > canvasAspect) {
+      drawWidth = canvasWidth;
+      drawHeight = canvasWidth / mediaAspect;
+    } else {
+      drawHeight = canvasHeight;
+      drawWidth = canvasHeight * mediaAspect;
+    }
+    const dx = (canvasWidth - drawWidth) / 2;
+    const dy = (canvasHeight - drawHeight) / 2;
+    return { dx, dy, drawWidth, drawHeight };
+  }
+
+  function renderFrame() {
+    if (!previewVideo || !currentVideoUrl) return;
+    if (!isRendering) return;
+    ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    if (previewVideo.readyState >= 2) {
+      const { dx, dy, drawWidth, drawHeight } = getContainDrawParams(previewVideo.videoWidth || 400, previewVideo.videoHeight || 400, canvasEl.width, canvasEl.height);
+      canvasEl.style.backgroundImage = '';
+      try {
+        ctx.drawImage(previewVideo, dx, dy, drawWidth, drawHeight);
+      } catch (e) {
+        // ignore draw issues
+      }
+    }
+    drawOverlay();
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function startRendering() {
+    if (isRendering) return;
+    isRendering = true;
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function stopRendering() {
+    isRendering = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  function setPlayButtonLabel(isPlaying) {
+    const img = playPauseBtn?.querySelector('img');
+    if (!img) return;
+    // Меняем иконку в зависимости от состояния
+    img.src = isPlaying ? 'assets/images/pause.svg' : 'assets/images/play_arrow.svg';
+    img.alt = isPlaying ? 'Pause' : 'Play';
+  }
+
+  function prepareVideo(videoUrl) {
+    stopRendering();
+    if (!previewVideo || !videoUrl) {
+      if (playPauseBtn) playPauseBtn.style.display = 'none';
+      currentVideoUrl = null;
+      return;
+    }
+    try { previewVideo.pause(); } catch(e) {}
+    previewVideo.src = videoUrl;
+    previewVideo.currentTime = 0;
+    currentVideoUrl = videoUrl;
+    if (playPauseBtn) playPauseBtn.style.display = 'block';
+    setPlayButtonLabel(false);
+  }
+
+  function drawOverlay() {
+    // рисуем только рамку и текст поверх текущего фона/кадра
+    const { scale, offsetX, offsetY } = getScaleOffsets();
+    const centerX = offsetX + rect.x * scale;
+    const centerY = offsetY + rect.y * scale;
+    
+    let angle = parseFloat(angleInput.value);
+    if (isNaN(angle)) {
+      angle = 0;
+    }
+    const radians = angle * Math.PI / 180;
+    const skewValue = Math.tan(radians);
+    
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.transform(1, 0, skewValue, 1, 0, 0);
+    ctx.rotate(-radians);
+    ctx.fillStyle = rect.fill;
+    ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
+    ctx.restore();
+
+    const text = (textInput.value.trim() || '').toUpperCase();
+    if (!text) return;
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.transform(1, 0, skewValue, 1, 0, 0);
+    ctx.rotate(-radians);
+    let textColor = colorInput.value || '#000000';
+    if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+    let fontSize = parseInt(sizeInput.value, 10) || 45;
+    if (text.length > 6) fontSize = fontSize - 2 * (text.length - 6);
+    if (fontSize < 10) fontSize = 10;
+    ctx.font = `900 italic ${fontSize * scale}px Inter`;
+    ctx.fillStyle = textColor;
+    ctx.textAlign = alignSelect.value;
+    ctx.textBaseline = 'middle';
+    let textX;
+    if (alignSelect.value === 'left') {
+      textX = -rect.width/2 * scale;
+    } else if (alignSelect.value === 'right') {
+      textX = rect.width/2 * scale;
+    } else {
+      textX = 0;
+    }
+    ctx.fillText(text, textX, 0);
+    ctx.restore();
   }
 
   function toCanvasCoords(e) {
@@ -958,6 +1095,15 @@
     const f = fileInput.files[0];
     if (!f) {
       return;
+    }
+    
+    // Останавливаем проигрывание видео при загрузке нового файла
+    stopRendering();
+    if (previewVideo) {
+      try { previewVideo.pause(); } catch(e) {}
+    }
+    if (playPauseBtn) {
+      playPauseBtn.style.display = 'none';
     }
     
     // Сохраняем текущие координаты, если они есть
@@ -1017,8 +1163,60 @@
     .forEach(el => el.addEventListener('input', () => {
       rect.x      = parseInt(posXInput.value, 10) || rect.x;
       rect.y      = parseInt(posYInput.value, 10) || rect.y;
-      draw();
+      if (isRendering) {
+        // при проигрывании — просто перерисуем следующий кадр с новым текстом
+        // overlay обновится в рендер-цикле
+      } else {
+        draw();
+      }
     }));
+
+  // Play/Pause button handler
+  if (playPauseBtn) {
+    playPauseBtn.addEventListener('click', async () => {
+      if (!currentVideoUrl || !previewVideo) return;
+      if (previewVideo.paused || previewVideo.ended) {
+        // начать проигрывание
+        canvasEl.style.backgroundImage = '';
+        try {
+          await previewVideo.play();
+          startRendering();
+          setPlayButtonLabel(true);
+        } catch (e) {
+          console.error('Cannot play video:', e);
+        }
+      } else {
+        // пауза
+        try { previewVideo.pause(); } catch(e) {}
+        stopRendering();
+        // Восстанавливаем фоновое изображение
+        if (currentImageUrl && currentImageUrl !== 'tmp') {
+          canvasEl.style.backgroundImage = `url(${currentImageUrl})`;
+          canvasEl.style.backgroundSize = 'contain';
+          canvasEl.style.backgroundPosition = 'center';
+          canvasEl.style.backgroundRepeat = 'no-repeat';
+        }
+        draw();
+        setPlayButtonLabel(false);
+      }
+    });
+
+    // При завершении видео — вернуть кнопку в состояние Play
+    if (previewVideo) {
+      previewVideo.addEventListener('ended', () => {
+        stopRendering();
+        // Восстанавливаем фоновое изображение
+        if (currentImageUrl && currentImageUrl !== 'tmp') {
+          canvasEl.style.backgroundImage = `url(${currentImageUrl})`;
+          canvasEl.style.backgroundSize = 'contain';
+          canvasEl.style.backgroundPosition = 'center';
+          canvasEl.style.backgroundRepeat = 'no-repeat';
+        }
+        draw();
+        setPlayButtonLabel(false);
+      });
+    }
+  }
 
   document.getElementById('configForm').addEventListener('submit', function(e) {
     e.preventDefault();
@@ -1204,6 +1402,14 @@
       if (geoSelectDisplay) geoSelectDisplay.textContent = imageObject.geo || 'Выберите гео';
 
       if (imageObject.image_url && imageObject.image_url !== 'tmp') {
+        // Получаем путь к видео на основе пути к превью
+        const previewFilename = imageObject.image_url.split('/').pop();
+        const videoFilename = previewFilename.replace(/\.(jpg|jpeg|png)$/i, '.mp4');
+        const videoUrl = '/uploads/videos/' + videoFilename;
+        
+        // Подготавливаем видео
+        prepareVideo(videoUrl);
+        
         canvasEl.style.backgroundImage = `url(${imageObject.image_url})`;
         canvasEl.style.backgroundSize = 'contain';
         canvasEl.style.backgroundPosition = 'center';
@@ -1217,6 +1423,7 @@
         requestAnimationFrame(draw);
       } else {
         currentImageUrl = null;
+        prepareVideo(null);
         canvasEl.style.backgroundImage = 'none';
         ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
       }
@@ -1229,6 +1436,7 @@
       posXInput.value = 500;
       posYInput.value = 500;
       currentImageUrl = null;
+      prepareVideo(null);
       canvasEl.style.backgroundImage = 'none';
       ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
     }

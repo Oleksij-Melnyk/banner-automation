@@ -687,7 +687,13 @@ $currentConfig = [
     <div class="preview-panel">
       <a href="logout.php" class="logout-btn">ВЫХОД<img src="assets/images/logout.svg" alt="logout" style="margin-left: 8px; vertical-align: middle;"></a>
       <div class="canvas-and-controls">
-        <canvas id="canvas" width="400" height="400"></canvas>
+        <div id="canvasContainer" style="position: relative;">
+          <video id="previewVideo" playsinline muted style="display: none; width: 0; height: 0;"></video>
+          <button id="playPauseBtn" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; border: none; background: rgba(0,0,0,0.6); color: #fff; padding: 10px 16px; border-radius: 24px; cursor: pointer;">
+            <img src="assets/images/play_arrow.svg" alt="Play" style="width: 20px; height: 20px;">
+          </button>
+          <canvas id="canvas" width="400" height="400"></canvas>
+        </div>
         <div class="navigation-buttons">
           <button type="button" class="nav-button left-button" style="background: url('assets/images/Left_arrow.svg') center/contain no-repeat;"></button>
           <div class="image-nav-buttons"></div>

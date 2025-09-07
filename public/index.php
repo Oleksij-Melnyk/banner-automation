@@ -191,7 +191,8 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
           </div>
         </div>
         <div id="canvasContainer" class="preview-item" style="position: relative;">
-          <div class="spinner" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2;"></div>
+          <div class="spinner" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 3;"></div>
+          <video id="previewVideo" playsinline muted style="display: none; width: 0; height: 0;"></video>
           <canvas id="canvas" width="1000" height="1000" style="position: relative; z-index: 1;"></canvas>
         </div>
         <div id="galleryContainer" class="preview-item" style="display: none;"></div>
@@ -200,6 +201,9 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
             <img src="assets/images/check_box_outline_blank.svg" alt="Select All" style="width: 28px; height: 28px;">
           </button>
           <h2 style="margin: 0; font-size: 16px;" data-i18n="select_all">Select All</h2>
+          <button id="playPauseBtn" style="display: none; margin-left: 30px; padding: 0; background: none; border: none; cursor: pointer;">
+            <img src="assets/images/play_arrow.svg" alt="Play" style="width: 28px; height: 28px;">
+          </button>
         </div>
         <button id="downloadBtn"><span data-i18n="download">СОЗДАТЬ ВИДЕО</span> <img src="assets/images/download-arrow-sqaure.svg" alt="Download"></button>
       </div>

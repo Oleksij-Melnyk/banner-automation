@@ -15,6 +15,8 @@
   const galleryContainer = document.getElementById('galleryContainer');
   const selectAllBtn = document.querySelector('.select-all-btn');
   const selectAllImg = selectAllBtn?.querySelector('img');
+  const previewVideo   = document.getElementById('previewVideo');
+  const playPauseBtn   = document.getElementById('playPauseBtn');
 
   let currentFontSize = 45;
 
@@ -37,6 +39,8 @@
 
   let isSelectAllActive = false;
   let currentTemplate = null;
+  let isRendering = false;
+  let rafId = null;
 
   selectAllBtn?.addEventListener('click', function() {
     isSelectAllActive = !isSelectAllActive;
@@ -82,6 +86,12 @@
       canvas.style.backgroundImage = '';
       canvas.width = 1000;
       canvas.height = 1000;
+      // показать кнопку плей, если у шаблона есть видео
+      if (currentTemplate && currentTemplate.video_url) {
+        if (playPauseBtn) playPauseBtn.style.display = 'block';
+      } else if (playPauseBtn) {
+        playPauseBtn.style.display = 'none';
+      }
     } else if (mode === 'many') {
       manyImagesBtn?.classList.add('selected');
       oneImageBtn?.classList.remove('selected');
@@ -93,6 +103,15 @@
       selectAllBtn.disabled = false;
       selectAllBtn.style.opacity = '1';
       selectAllBtn.style.cursor = 'pointer';
+      // остановить проигрывание при переходе в many
+      stopRendering();
+      if (previewVideo) {
+        try { previewVideo.pause(); } catch (e) {}
+      }
+      if (playPauseBtn) {
+        playPauseBtn.style.display = 'none';
+        setPlayButtonLabel(false);
+      }
     }
   }
 
@@ -168,6 +187,7 @@
           if (currencySelect && template.currency) {
             currencySelect.value = template.currency;
           }
+          prepareVideo(currentTemplate);
           drawOneVideo(currentTemplate);
           if (spinner) {
             spinner.style.display = 'none';
@@ -633,15 +653,168 @@
     }
   }
 
+  function drawOverlay(template) {
+    // рисуем только рамку и текст поверх текущего фона/кадра
+    const rect = {
+      x: template.position_x || 0,
+      y: template.position_y || 0,
+      width: 450,
+      height: 100,
+      fill: 'rgba(255,0,0,0.1)'
+    };
+    const angle = parseFloat(template.skew_angle) || 0;
+    const radians = angle * Math.PI / 180;
+    const skewValue = Math.tan(radians);
+    const centerX = rect.x;
+    const centerY = rect.y;
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.transform(1, 0, skewValue, 1, 0, 0);
+    ctx.rotate(-radians);
+    ctx.fillStyle = rect.fill;
+    ctx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+    ctx.restore();
+
+    const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+    if (!txt) return;
+    ctx.save();
+    ctx.translate(centerX, centerY);
+    ctx.transform(1, 0, skewValue, 1, 0, 0);
+    ctx.rotate(-radians);
+    let textColor = template.text_color || '#000000';
+    if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
+    let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
+    if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
+    if (fontSize < 10) fontSize = 10;
+    ctx.font = `900 italic ${fontSize}px Inter`;
+    ctx.fillStyle = textColor;
+    ctx.textAlign = template.text_alignment || 'center';
+    ctx.textBaseline = 'middle';
+    let textX;
+    if (ctx.textAlign === 'left') {
+      textX = -rect.width/2;
+    } else if (ctx.textAlign === 'right') {
+      textX = rect.width/2;
+    } else {
+      textX = 0;
+    }
+    ctx.fillText(txt, textX, 0);
+    ctx.restore();
+  }
+
+  function getContainDrawParams(mediaWidth, mediaHeight, canvasWidth, canvasHeight) {
+    const mediaAspect = mediaWidth / mediaHeight;
+    const canvasAspect = canvasWidth / canvasHeight;
+    let drawWidth, drawHeight;
+    if (mediaAspect > canvasAspect) {
+      drawWidth = canvasWidth;
+      drawHeight = canvasWidth / mediaAspect;
+    } else {
+      drawHeight = canvasHeight;
+      drawWidth = canvasHeight * mediaAspect;
+    }
+    const dx = (canvasWidth - drawWidth) / 2;
+    const dy = (canvasHeight - drawHeight) / 2;
+    return { dx, dy, drawWidth, drawHeight };
+  }
+
+  function renderFrame() {
+    if (!previewVideo || !currentTemplate) return;
+    if (!isRendering) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (previewVideo.readyState >= 2) {
+      const { dx, dy, drawWidth, drawHeight } = getContainDrawParams(previewVideo.videoWidth || 1000, previewVideo.videoHeight || 1000, canvas.width, canvas.height);
+      canvas.style.backgroundImage = '';
+      try {
+        ctx.drawImage(previewVideo, dx, dy, drawWidth, drawHeight);
+      } catch (e) {
+        // ignore draw issues
+      }
+    }
+    drawOverlay(currentTemplate);
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function startRendering() {
+    if (isRendering) return;
+    isRendering = true;
+    rafId = requestAnimationFrame(renderFrame);
+  }
+
+  function stopRendering() {
+    isRendering = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  function setPlayButtonLabel(isPlaying) {
+    const img = playPauseBtn?.querySelector('img');
+    if (!img) return;
+    // Меняем иконку в зависимости от состояния
+    img.src = isPlaying ? 'assets/images/pause.svg' : 'assets/images/play_arrow.svg';
+    img.alt = isPlaying ? 'Pause' : 'Play';
+  }
+
+  function prepareVideo(template) {
+    stopRendering();
+    if (!previewVideo || !template || !template.video_url) {
+      if (playPauseBtn) playPauseBtn.style.display = 'none';
+      return;
+    }
+    try { previewVideo.pause(); } catch(e) {}
+    previewVideo.src = template.video_url;
+    previewVideo.currentTime = 0;
+    if (playPauseBtn) playPauseBtn.style.display = 'block';
+    setPlayButtonLabel(false);
+  }
+
   [textInput, sizeInput, skewAngleInput].forEach(el => {
     if (el) {
       el.addEventListener('input', () => {
         if (oneImageBtn && oneImageBtn.classList.contains('selected') && currentTemplate) {
-          drawOneVideo(currentTemplate);
+          if (isRendering) {
+            // при проигрывании — просто перерисуем следующий кадр с новым текстом
+            // overlay обновится в рендер-цикле
+          } else {
+            drawOneVideo(currentTemplate);
+          }
         }
       });
     }
   });
+
+  if (playPauseBtn) {
+    playPauseBtn.addEventListener('click', async () => {
+      if (!currentTemplate || !previewVideo) return;
+      if (!currentTemplate.video_url) return;
+      if (previewVideo.paused || previewVideo.ended) {
+        // начать проигрывание
+        canvas.style.backgroundImage = '';
+        try {
+          await previewVideo.play();
+          startRendering();
+          setPlayButtonLabel(true);
+        } catch (e) {
+          console.error('Cannot play video:', e);
+        }
+      } else {
+        // пауза
+        try { previewVideo.pause(); } catch(e) {}
+        stopRendering();
+        drawOneVideo(currentTemplate);
+        setPlayButtonLabel(false);
+      }
+    });
+
+    // При завершении видео — вернуть кнопку в состояние Play
+    if (previewVideo) {
+      previewVideo.addEventListener('ended', () => {
+        stopRendering();
+        setPlayButtonLabel(false);
+        drawOneVideo(currentTemplate);
+      });
+    }
+  }
 
   const translations = {
     RU: {
@@ -656,6 +829,8 @@
       download: 'Создать видео',
       select_all: 'Выбрать всё',
       all: 'Все',
+      play: 'Плей',
+      pause: 'Пауза',
     },
     ENG: {
       geo: 'Geo',
@@ -669,6 +844,8 @@
       download: 'Create Video',
       select_all: 'Select All',
       all: 'All',
+      play: 'Play',
+      pause: 'Pause',
     }
   };
 
