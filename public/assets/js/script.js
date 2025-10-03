@@ -1,4 +1,4 @@
-//import '../css/index.css'
+import '../css/index.css'
 (function() {
   const downloadBtn    = document.getElementById('downloadBtn');
   const textInput      = document.getElementById('textInput');
@@ -9,6 +9,7 @@
   const geoSelect      = document.getElementById('geoSelect');
   const currencySelect = document.getElementById('currencySelect');
   const directionSelect = document.getElementById('directionSelect');
+  const sizeToggleBtns = document.querySelectorAll('.size-toggle-btn');
   const oneImageBtn = document.getElementById('oneImageBtn');
   const manyImagesBtn = document.getElementById('manyImagesBtn');
   const canvasContainer = document.getElementById('canvasContainer');
@@ -41,6 +42,13 @@
   let currentTemplate = null;
   let isRendering = false;
   let rafId = null;
+  
+  // Переменные для временного отображения промокода
+  let promoStartTime = 0;
+  let promoEndTime = 0;
+  
+  // Переменная для текущего размера видео
+  let currentVideoSize = '1x1';
 
   selectAllBtn?.addEventListener('click', function() {
     isSelectAllActive = !isSelectAllActive;
@@ -84,8 +92,9 @@
       selectAllBtn.style.cursor = 'not-allowed';
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       canvas.style.backgroundImage = '';
-      canvas.width = 1000;
-      canvas.height = 1000;
+      // Устанавливаем размер canvas в зависимости от выбранного размера
+      const selectedSize = document.querySelector('.size-toggle-btn.active')?.dataset.size || '1x1';
+      updateCanvasSize(selectedSize);
       // показать кнопку плей, если у шаблона есть видео
       if (currentTemplate && currentTemplate.video_url) {
         if (playPauseBtn) playPauseBtn.style.display = 'block';
@@ -120,18 +129,37 @@
     downloadBtn.disabled = selectedImages.length === 0;
   }
 
+  function updateCanvasSize(size) {
+    currentVideoSize = size;
+    
+    if (size === '1x1') {
+      canvas.width = 1000;
+      canvas.height = 1000;
+    } else if (size === '9x16') {
+      canvas.width = 225;
+      canvas.height = 400;
+    }
+    
+    // Перерисовываем если есть активный шаблон
+    if (currentTemplate) {
+      drawOneVideo(currentTemplate);
+    }
+  }
+
   function loadGalleryImages() {
     if (!galleryContainer) return;
     galleryContainer.innerHTML = ''; 
 
     const selectedGeo = geoSelect.value;
     const selectedCurrency = currencySelect.value;
+    const selectedSize = document.querySelector('.size-toggle-btn.active')?.dataset.size || '1x1';
 
     const filteredTemplates = window.templates.filter(template => {
       const hasGeo = !selectedGeo || template.geo === selectedGeo;
       const hasCurrency = !selectedCurrency || template.currency === selectedCurrency;
       const hasDirection = !directionSelect.value || directionSelect.value === 'all' || template.direction === directionSelect.value;
-      return hasGeo && hasCurrency && hasDirection;
+      const hasSize = template.size === selectedSize;
+      return hasGeo && hasCurrency && hasDirection && hasSize;
     });
 
     filteredTemplates.forEach(template => {
@@ -164,10 +192,6 @@
         wrapper.appendChild(errorDiv);
       };
       
-      preview.onload = function() {
-        console.log('Successfully loaded image:', this.src);
-      };
-      
       preview.addEventListener('click', function(e) {
         if (e.button === 0) {
           selectDisplayMode('one');
@@ -187,6 +211,9 @@
           if (currencySelect && template.currency) {
             currencySelect.value = template.currency;
           }
+          // Устанавливаем временные рамки для отображения промокода
+          promoStartTime = parseFloat(template.promo_start) || 0;
+          promoEndTime = parseFloat(template.promo_end) || 0;
           prepareVideo(currentTemplate);
           drawOneVideo(currentTemplate);
           if (spinner) {
@@ -263,6 +290,8 @@
       formData.append('text_color', currentTemplate.text_color || '#000000');
       formData.append('position_x', currentTemplate.position_x || 0);
       formData.append('position_y', currentTemplate.position_y || 0);
+      formData.append('promo_start', promoStartTime);
+      formData.append('promo_end', promoEndTime);
       
       const response = await fetch('/process_video.php', {
         method: 'POST',
@@ -352,6 +381,8 @@
           formData.append('text_color', template.text_color || '#000000');
           formData.append('position_x', template.position_x || 0);
           formData.append('position_y', template.position_y || 0);
+          formData.append('promo_start', template.promo_start || 0);
+          formData.append('promo_end', template.promo_end || 0);
           
           const response = await fetch('/process_video.php', {
             method: 'POST',
@@ -438,7 +469,6 @@
   
   async function loadFreshData() {
     try {
-      console.log('Loading data from:', window.location.href);
       const response = await fetch(window.location.href, {
         headers: {
           'X-Requested-With': 'XMLHttpRequest'
@@ -448,7 +478,6 @@
         throw new Error('Network response was not ok');
       }
       const data = await response.json();
-      console.log('Received data:', data);
       return data;
     } catch (error) {
       console.error('Error loading data:', error);
@@ -563,6 +592,27 @@
       });
     }
 
+    // Добавляем обработчики для кнопок размера
+    sizeToggleBtns.forEach(btn => {
+      btn.addEventListener('click', function() {
+        // Убираем активный класс со всех кнопок
+        sizeToggleBtns.forEach(b => {
+          b.classList.remove('active');
+        });
+        // Добавляем активный класс к нажатой кнопке
+        this.classList.add('active');
+        
+        // Обновляем размер canvas
+        const selectedSize = this.dataset.size;
+        updateCanvasSize(selectedSize);
+        
+        if (oneImageBtn && oneImageBtn.classList.contains('selected')) {
+          selectDisplayMode('many');
+        }
+        loadGalleryImages();
+      });
+    });
+
     const langBtn = document.getElementById('langSwitchBtn');
     if (langBtn) {
       langBtn.addEventListener('click', toggleLanguage);
@@ -595,20 +645,34 @@
       canvas.style.backgroundRepeat = 'no-repeat';
     }
     
-    // Рисуем рамку для текста
+    // Рисуем рамку для текста - используем правильные размеры как в админке
     const rect = {
-      x: template.position_x || 0,
-      y: template.position_y || 0,
-      width: 450,
-      height: 100,
+      width: 450, // Фиксированная ширина области текста
+      height: 100, // Фиксированная высота области текста
       fill: 'rgba(255,0,0,0.1)' // Полупрозрачная рамка для видимости области текста
     };
+    
+    // Масштабируем координаты в зависимости от размера canvas
+    let centerX = template.position_x || 0;
+    let centerY = template.position_y || 0;
+    let scale = 1; // Масштаб для размера шрифта и области
+    
+    if (currentVideoSize === '9x16') {
+      // Для 9x16 масштабируем координаты с реальных размеров видео на 225x400
+      const videoWidth = previewVideo ? previewVideo.videoWidth : 1080;
+      const videoHeight = previewVideo ? previewVideo.videoHeight : 1920;
+      
+      // X: координата_из_базы / (videoWidth/225)
+      // Y: координата_из_базы / (videoHeight/400)
+      centerX = (template.position_x || 0) / (videoWidth / 225);
+      centerY = (template.position_y || 0) / (videoHeight / 400);
+      // Масштаб для 9x16 - уменьшаем размеры пропорционально
+      scale = 225 / videoWidth;
+    }
     
     let angle = parseFloat(template.skew_angle) || 0;
     const radians = angle * Math.PI / 180;
     const skewValue = Math.tan(radians);
-    const centerX = rect.x;
-    const centerY = rect.y;
     
     // Рисуем прямоугольник области текста
     ctx.save();
@@ -616,7 +680,7 @@
     ctx.transform(1, 0, skewValue, 1, 0, 0);
     ctx.rotate(-radians);
     ctx.fillStyle = rect.fill;
-    ctx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+    ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
     ctx.restore();
 
     // Рисуем текст промокода
@@ -631,8 +695,12 @@
       if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
       
       let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
+      
+      // Применяем масштабирование к размеру шрифта (как в админке)
+      fontSize = fontSize * scale;
+      
       if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-      if (fontSize < 10) fontSize = 10;
+      if (fontSize < 30) fontSize = 30; // Увеличиваем минимальный размер шрифта еще больше
       
       ctx.font = `900 italic ${fontSize}px Inter`;
       ctx.fillStyle = textColor;
@@ -641,9 +709,9 @@
       
       let textX;
       if (ctx.textAlign === 'left') {
-        textX = -rect.width/2;
+        textX = -rect.width/2 * scale;
       } else if (ctx.textAlign === 'right') {
-        textX = rect.width/2;
+        textX = rect.width/2 * scale;
       } else {
         textX = 0;
       }
@@ -654,25 +722,59 @@
   }
 
   function drawOverlay(template) {
-    // рисуем только рамку и текст поверх текущего фона/кадра
+    // Проверяем, нужно ли показывать промокод в текущий момент времени
+    let shouldShowPromo = true;
+    
+    if (previewVideo && template && template.video_url) {
+      const currentTime = previewVideo.currentTime;
+      // Если временные отрезки не установлены (0,0), показываем промокод всегда
+      if (promoStartTime === 0 && promoEndTime === 0) {
+        shouldShowPromo = true;
+      } else {
+        shouldShowPromo = currentTime >= promoStartTime && currentTime <= promoEndTime;
+      }
+    }
+    
+    // Если промокод не должен показываться в этот момент, не рисуем ничего
+    if (!shouldShowPromo) {
+      return;
+    }
+    
+    // Рисуем только рамку и текст поверх текущего фона/кадра - используем правильные размеры как в админке
     const rect = {
-      x: template.position_x || 0,
-      y: template.position_y || 0,
-      width: 450,
-      height: 100,
+      width: 450, // Фиксированная ширина области текста
+      height: 100, // Фиксированная высота области текста
       fill: 'rgba(255,0,0,0.1)'
     };
+    
+    // Масштабируем координаты в зависимости от размера canvas
+    let centerX = template.position_x || 0;
+    let centerY = template.position_y || 0;
+    let scale = 1; // Масштаб для размера шрифта и области
+    
+    if (currentVideoSize === '9x16') {
+      // Для 9x16 масштабируем координаты с реальных размеров видео на 225x400
+      const videoWidth = previewVideo ? previewVideo.videoWidth : 1080;
+      const videoHeight = previewVideo ? previewVideo.videoHeight : 1920;
+      
+      // X: координата_из_базы / (videoWidth/225)
+      // Y: координата_из_базы / (videoHeight/400)
+      centerX = (template.position_x || 0) / (videoWidth / 225);
+      centerY = (template.position_y || 0) / (videoHeight / 400);
+      // Масштаб для 9x16 - уменьшаем размеры пропорционально
+      scale = 225 / videoWidth;
+    }
+    
     const angle = parseFloat(template.skew_angle) || 0;
     const radians = angle * Math.PI / 180;
     const skewValue = Math.tan(radians);
-    const centerX = rect.x;
-    const centerY = rect.y;
+    
     ctx.save();
     ctx.translate(centerX, centerY);
     ctx.transform(1, 0, skewValue, 1, 0, 0);
     ctx.rotate(-radians);
     ctx.fillStyle = rect.fill;
-    ctx.fillRect(-rect.width/2, -rect.height/2, rect.width, rect.height);
+    ctx.fillRect(-rect.width/2 * scale, -rect.height/2 * scale, rect.width * scale, rect.height * scale);
     ctx.restore();
 
     const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
@@ -684,17 +786,21 @@
     let textColor = template.text_color || '#000000';
     if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
     let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
+    
+    // Применяем масштабирование к размеру шрифта (как в админке)
+    fontSize = fontSize * scale;
+    
     if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-    if (fontSize < 10) fontSize = 10;
+    if (fontSize < 30) fontSize = 30; // Увеличиваем минимальный размер шрифта еще больше
     ctx.font = `900 italic ${fontSize}px Inter`;
     ctx.fillStyle = textColor;
     ctx.textAlign = template.text_alignment || 'center';
     ctx.textBaseline = 'middle';
     let textX;
     if (ctx.textAlign === 'left') {
-      textX = -rect.width/2;
+      textX = -rect.width/2 * scale;
     } else if (ctx.textAlign === 'right') {
-      textX = rect.width/2;
+      textX = rect.width/2 * scale;
     } else {
       textX = 0;
     }
@@ -831,6 +937,7 @@
       all: 'Все',
       play: 'Плей',
       pause: 'Пауза',
+      video_size: 'Размер видео',
     },
     ENG: {
       geo: 'Geo',
@@ -846,6 +953,7 @@
       all: 'All',
       play: 'Play',
       pause: 'Pause',
+      video_size: 'Video size',
     }
   };
 

@@ -50,6 +50,8 @@ try {
     $textColor = $_POST['text_color'] ?? '#000000';
     $positionX = (int)($_POST['position_x'] ?? 0);
     $positionY = (int)($_POST['position_y'] ?? 0);
+    $promoStart = (float)($_POST['promo_start'] ?? 0);
+    $promoEnd = (float)($_POST['promo_end'] ?? 0);
 
     if ($videoPath === '' || $promoText === '') {
         throw new Exception('Missing required parameters');
@@ -82,25 +84,45 @@ try {
         throw new Exception('Invalid video file type');
     }
 
-    $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
-    $wingetFfmpeg = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
-    $wingetFfprobe = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffprobe.exe';
+    // Определяем пути к FFmpeg в зависимости от ОС
+    if (PHP_OS_FAMILY === 'Windows') {
+        $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
+        $wingetFfmpeg = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+        $wingetFfprobe = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffprobe.exe';
+        
+        $ffmpegPath = resolveBinary([
+            'ffmpeg',
+            is_file($wingetFfmpeg) ? $wingetFfmpeg : '',
+            $_ENV['FFMPEG_PATH'] ?? '',
+        ], 'ffmpeg');
 
-    $ffmpegPath = resolveBinary([
-        'ffmpeg',
-        is_file($wingetFfmpeg) ? $wingetFfmpeg : '',
-        $_ENV['FFMPEG_PATH'] ?? '',
-    ], 'ffmpeg');
+        $ffprobePath = resolveBinary([
+            'ffprobe',
+            is_file($wingetFfprobe) ? $wingetFfprobe : '',
+            $_ENV['FFPROBE_PATH'] ?? '',
+        ], 'ffprobe');
+    } else {
+        // Linux/Unix - используем стандартные пути
+        $ffmpegPath = resolveBinary([
+            'ffmpeg',
+            '/usr/bin/ffmpeg',
+            '/usr/local/bin/ffmpeg',
+            $_ENV['FFMPEG_PATH'] ?? '',
+        ], 'ffmpeg');
 
-    $ffprobePath = resolveBinary([
-        'ffprobe',
-        is_file($wingetFfprobe) ? $wingetFfprobe : '',
-        $_ENV['FFPROBE_PATH'] ?? '',
-    ], 'ffprobe');
+        $ffprobePath = resolveBinary([
+            'ffprobe',
+            '/usr/bin/ffprobe',
+            '/usr/local/bin/ffprobe',
+            $_ENV['FFPROBE_PATH'] ?? '',
+        ], 'ffprobe');
+    }
 
-    $videoW = 1000;
-    $videoH = 1000;
-
+    // Определяем базовые размеры в зависимости от размера видео
+    $baseW = 1000;
+    $baseH = 1000;
+    
+    // Получаем размер видео
     $probeCmd = sprintf('"%s" -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "%s" 2>&1', $ffprobePath, $fullVideoPath);
     $probeCmd = str_replace('\"', '"', $probeCmd);
     error_log('[process_video] ffprobe: ' . $probeCmd);
@@ -114,16 +136,45 @@ try {
             $videoH = (int)$m[2];
         } else {
             error_log('[process_video] ffprobe dims parse failed: ' . $dims);
+            $videoW = 1000;
+            $videoH = 1000;
         }
     } else {
         error_log('[process_video] ffprobe failed, code=' . $probeCode . ', out=' . implode("\n", $probeOut));
+        $videoW = 1000;
+        $videoH = 1000;
     }
 
-    $scaleX = $videoW / 1000.0;
-    $scaleY = $videoH / 1000.0;
-    $scaleF = min($scaleX, $scaleY);
-    $centerX = $positionX * $scaleX;
-    $centerY = $positionY * $scaleY;
+    // Определяем базовые размеры в зависимости от пропорций видео
+    $aspectRatio = $videoW / $videoH;
+    if ($aspectRatio > 1.5) {
+        // Широкое видео (16:9 или подобное) - используем 1000x1000
+        $baseW = 1000;
+        $baseH = 1000;
+        $scaleX = $videoW / $baseW;
+        $scaleY = $videoH / $baseH;
+        $scaleF = min($scaleX, $scaleY);
+        $centerX = $positionX * $scaleX;
+        $centerY = $positionY * $scaleY;
+    } elseif ($aspectRatio < 0.7) {
+        // Высокое видео (9:16) - используем правильное масштабирование с 1080x1920
+        // Координаты в базе хранятся в системе 1080x1920, масштабируем на реальный размер видео
+        $scaleX = $videoW / 1080; // масштаб по X с 1080 на реальную ширину видео
+        $scaleY = $videoH / 1920; // масштаб по Y с 1920 на реальную высоту видео
+        $scaleF = min($scaleX, $scaleY);
+        $centerX = $positionX * $scaleX;
+        $centerY = $positionY * $scaleY;
+    } else {
+        // Квадратное видео (1:1) - используем 1000x1000
+        $baseW = 1000;
+        $baseH = 1000;
+        $scaleX = $videoW / $baseW;
+        $scaleY = $videoH / $baseH;
+        $scaleF = min($scaleX, $scaleY);
+        $centerX = $positionX * $scaleX;
+        $centerY = $positionY * $scaleY;
+    }
+
     $fontSize = max(10, (int)round($textSize * $scaleF));
 
     $hex = ltrim((string)$textColor, '#');
@@ -186,7 +237,9 @@ try {
     file_put_contents($textFile, $promoText);
     $textFileEsc = escapeFilterPath($textFile);
 
-    $halfBoxW = (int)round(450 * $scaleX / 2);
+    // Рассчитываем ширину области текста в зависимости от базового размера
+    $baseBoxWidth = ($baseW === 225) ? 225 : 450; // Для 9x16 используем меньшую ширину
+    $halfBoxW = (int)round($baseBoxWidth * $scaleX / 2);
     $cxStr = number_format($centerX, 2, '.', '');
     $cyStr = number_format($centerY, 2, '.', '');
 
@@ -199,7 +252,20 @@ try {
     }
     $yExpr = '(' . $cyStr . ') - (text_h/2)';
 
-    $filter = "drawtext=textfile='" . $textFileEsc . "':fontsize=" . $fontSize . ":fontcolor=" . $fontColor . $fontNamePart . $fontFilePart . ":x=" . $xExpr . ":y=" . $yExpr . ":reload=0";
+    // Добавляем условие для временного отображения текста
+    $timeCondition = '';
+    if ($promoStart > 0 || $promoEnd > 0) {
+        // Если установлены временные рамки, добавляем enable условие
+        if ($promoStart > 0 && $promoEnd > 0) {
+            $timeCondition = ":enable='between(t," . $promoStart . "," . $promoEnd . ")'";
+        } elseif ($promoStart > 0) {
+            $timeCondition = ":enable='gte(t," . $promoStart . ")'";
+        } elseif ($promoEnd > 0) {
+            $timeCondition = ":enable='lte(t," . $promoEnd . ")'";
+        }
+    }
+    
+    $filter = "drawtext=textfile='" . $textFileEsc . "':fontsize=" . $fontSize . ":fontcolor=" . $fontColor . $fontNamePart . $fontFilePart . ":x=" . $xExpr . ":y=" . $yExpr . ":reload=0" . $timeCondition;
 
     $cmd = sprintf('"%s" -y -i "%s" -vf "%s,format=yuv420p" -c:a copy -movflags +faststart "%s" 2>&1',
         $ffmpegPath,

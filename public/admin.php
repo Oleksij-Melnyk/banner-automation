@@ -61,10 +61,14 @@ function generateRandomFilename(PDO $pdo, int $length = 20): string {
 }
 
 function extractVideoThumbnail($videoPath, $thumbnailPath, $time = '00:00:01'): bool {
-    // Путь к FFmpeg в Windows
-    //$localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
-    //$ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
-    $ffmpegPath = '/usr/bin/ffmpeg';
+    // Определяем путь к FFmpeg в зависимости от ОС
+    if (PHP_OS_FAMILY === 'Windows') {
+        $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
+        $ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+    } else {
+        // Linux/Unix - пробуем стандартные пути
+        $ffmpegPath = '/usr/bin/ffmpeg';
+    }
     
     // Проверяем существование файла
     if (!file_exists($ffmpegPath)) {
@@ -83,6 +87,34 @@ function extractVideoThumbnail($videoPath, $thumbnailPath, $time = '00:00:01'): 
     exec($command, $output, $returnCode);
     
     return $returnCode === 0 && file_exists($thumbnailPath);
+}
+
+function processVideoWithFaststart($inputPath, $outputPath): bool {
+    // Определяем путь к FFmpeg в зависимости от ОС
+    if (PHP_OS_FAMILY === 'Windows') {
+        $localAppData = getenv('LOCALAPPDATA') ?: 'C:\Users\\' . getenv('USERNAME') . '\AppData\Local';
+        $ffmpegPath = $localAppData . '\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe';
+    } else {
+        // Linux/Unix - пробуем стандартные пути
+        $ffmpegPath = '/usr/bin/ffmpeg';
+    }
+    
+    // Проверяем существование файла
+    if (!file_exists($ffmpegPath)) {
+        // Пробуем найти в PATH
+        $ffmpegPath = 'ffmpeg';
+    }
+    
+    $command = sprintf(
+        '"%s" -y -i "%s" -c copy -movflags +faststart "%s" 2>&1',
+        $ffmpegPath,
+        $inputPath,
+        $outputPath
+    );
+    
+    exec($command, $output, $returnCode);
+    
+    return $returnCode === 0 && file_exists($outputPath);
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['action'])) {
@@ -268,6 +300,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $position_y = isset($_POST['position_y']) ? (int)$_POST['position_y'] : 0;
         $geo = trim($_POST['geo'] ?? '');
         $currency = trim($_POST['currency'] ?? '');
+        $promo_start = isset($_POST['promo_start']) ? (float)$_POST['promo_start'] : 0.0;
+        $promo_end = isset($_POST['promo_end']) ? (float)$_POST['promo_end'] : 0.0;
+        $video_size = trim($_POST['video_size'] ?? '1x1');
 
         if (empty($template_name)) {
             throw new Exception('Template name is required');
@@ -364,6 +399,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new Exception('Ошибка при сохранении видео файла');
             }
             
+            // Обрабатываем видео с faststart для возможности перемотки
+            $tempVideoPath = $videoPath . '.temp';
+            if (!processVideoWithFaststart($videoPath, $tempVideoPath)) {
+                error_log('Warning: Failed to process video with faststart, using original');
+                // Если не удалось обработать, используем оригинальный файл
+            } else {
+                // Заменяем оригинальный файл обработанным
+                if (file_exists($tempVideoPath)) {
+                    unlink($videoPath);
+                    rename($tempVideoPath, $videoPath);
+                }
+            }
+            
             // Извлекаем превью из видео
             if (!extractVideoThumbnail($videoPath, $thumbnailPath)) {
                 throw new Exception('Ошибка при создании превью видео');
@@ -386,7 +434,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'text_alignment = :text_alignment',
                 'text_color = :text_color',
                 'position_x = :position_x',
-                'position_y = :position_y'
+                'position_y = :position_y',
+                'promo_start = :promo_start',
+                'promo_end = :promo_end',
+                'size = :video_size'
             ];
 
             $params = [
@@ -396,6 +447,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':text_color' => $text_color,
                 ':position_x' => $position_x,
                 ':position_y' => $position_y,
+                ':promo_start' => $promo_start,
+                ':promo_end' => $promo_end,
+                ':video_size' => $video_size,
                 ':id' => $existingImage['id']
             ];
 
@@ -428,10 +482,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare(<<<'SQL'
                 INSERT INTO template_images 
                 (template_id, geo, currency, image_url, text_size, skew_angle, 
-                 text_alignment, text_color, position_x, position_y)
+                 text_alignment, text_color, position_x, position_y, promo_start, promo_end, size)
                 VALUES 
                 (:template_id, :geo, :currency, :image_url, :text_size, :skew_angle,
-                 :text_alignment, :text_color, :position_x, :position_y)
+                 :text_alignment, :text_color, :position_x, :position_y, :promo_start, :promo_end, :video_size)
             SQL);
             $stmt->execute([
                 ':template_id' => $template_id,
@@ -443,7 +497,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':text_alignment' => $text_alignment,
                 ':text_color' => $text_color,
                 ':position_x' => $position_x,
-                ':position_y' => $position_y
+                ':position_y' => $position_y,
+                ':promo_start' => $promo_start,
+                ':promo_end' => $promo_end,
+                ':video_size' => $video_size
             ]);
         }
 
@@ -479,7 +536,10 @@ $templates = $pdo->query(<<<'SQL'
                    'text_alignment', ti.text_alignment,
                    'text_color', ti.text_color,
                    'position_x', ti.position_x,
-                   'position_y', ti.position_y
+                   'position_y', ti.position_y,
+                   'promo_start', ti.promo_start,
+                   'promo_end', ti.promo_end,
+                   'video_size', ti.size
                )
            ) FILTER (WHERE ti.id IS NOT NULL) AS images
     FROM templates t
@@ -556,6 +616,9 @@ $currentConfig = [
         <input type="hidden" name="template_id" id="template_id" value="">
         <input type="hidden" name="geo_list" id="geo_list" value="[]">
         <input type="hidden" name="currency_list" id="currency_list" value="[]">
+        <input type="hidden" name="video_size" id="video_size" value="1x1">
+        <input type="hidden" name="promo_start" id="promo_start" value="0.0">
+        <input type="hidden" name="promo_end" id="promo_end" value="0.0">
         <div class="form-group">
           <div class="dropdown-with-button template-name-container">
             <div class="template-name-wrapper">
@@ -686,12 +749,45 @@ $currentConfig = [
 
     <div class="preview-panel">
       <a href="logout.php" class="logout-btn">ВЫХОД<img src="assets/images/logout.svg" alt="logout" style="margin-left: 8px; vertical-align: middle;"></a>
-      <div class="canvas-and-controls">
-        <div id="canvasContainer" style="position: relative;">
-          <video id="previewVideo" playsinline muted style="display: none; width: 0; height: 0;"></video>
-          <button id="playPauseBtn" style="display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 2; border: none; background: rgba(0,0,0,0.6); color: #fff; padding: 10px 16px; border-radius: 24px; cursor: pointer;">
-            <img src="assets/images/play_arrow.svg" alt="Play" style="width: 20px; height: 20px;">
-          </button>
+        <div class="canvas-and-controls">
+          <!-- Video Size Toggle Buttons -->
+          <div class="video-size-toggle" style="display: flex; gap: 10px; justify-content: flex-start; margin-left: 12px; width: 60%;">
+            <button type="button" class="size-toggle-btn active" data-size="1x1" style="padding: 8px 16px; border: 2px solid #0F917E; background: #0F917E; color: white; border-radius: 6px; cursor: pointer; font-weight: bold;">
+              1x1
+            </button>
+            <button type="button" class="size-toggle-btn" data-size="9x16" style="padding: 8px 16px; border: 2px solid #ccc; background: white; color: #666; border-radius: 6px; cursor: pointer; font-weight: bold;">
+              9x16
+            </button>
+          </div>
+          <div id="canvasContainer" style="position: relative;">
+            <video id="previewVideo" playsinline muted style="display: none; width: 0; height: 0;"></video>
+          <!-- Video Timeline Controls -->
+          <div id="videoTimelineContainer" style="display: none; position: absolute; bottom: 20px; left: 20px; right: 20px; z-index: 3;">
+            <div id="videoTimeline" style="position: relative; height: 10px; background: rgba(0,0,0,0.7); border-radius: 20px; cursor: pointer;">
+              <!-- Selected time range -->
+              <div id="selectedRange" style="position: absolute; top: 0; height: 100%; background: rgba(15, 145, 126, 0.3); border-radius: 20px; z-index: 1;"></div>
+              
+              <!-- Start marker (0s) -->
+              <div id="startMarker" style="position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); width: 12px; height: 12px; background: #fff; border-radius: 50%; border: 2px solid #0F917E; z-index: 2;">
+                <div style="position: absolute; top: -25px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap;">0s</div>
+              </div>
+              
+              <!-- Start range marker (draggable) -->
+              <div id="startRangeMarker" style="position: absolute; top: 50%; left: 0%; transform: translate(-50%, -50%); width: 16px; height: 16px; background: #0F917E; border-radius: 50%; border: 3px solid #fff; cursor: grab; z-index: 3; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+                <div id="startRangeLabel" style="position: absolute; top: -25px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap;">0s</div>
+              </div>
+              
+              <!-- End range marker (draggable) -->
+              <div id="endRangeMarker" style="position: absolute; top: 50%; left: 100%; transform: translate(-50%, -50%); width: 16px; height: 16px; background: #0F917E; border-radius: 50%; border: 3px solid #fff; cursor: grab; z-index: 3; box-shadow: 0 2px 8px rgba(0,0,0,0.3);">
+                <div id="endRangeLabel" style="position: absolute; top: -25px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap;">0s</div>
+              </div>
+              
+              <!-- End marker -->
+              <div id="endMarker" style="position: absolute; top: 50%; right: 0; transform: translate(50%, -50%); width: 12px; height: 12px; background: #fff; border-radius: 50%; border: 2px solid #0F917E; z-index: 2;">
+                <div id="durationLabel" style="position: absolute; top: -25px; left: 50%; transform: translateX(-50%); color: #fff; font-size: 12px; font-weight: bold; white-space: nowrap;">0s</div>
+              </div>
+            </div>
+          </div>
           <canvas id="canvas" width="400" height="400"></canvas>
         </div>
         <div class="navigation-buttons">
@@ -705,7 +801,7 @@ $currentConfig = [
             <input type="file" name="custom_image" id="custom_image" accept="video/*" form="configForm">
           </div>
         </div>
-        <div class="preview-buttons">
+          <div class="preview-buttons">
           <button type="submit" form="configForm">СОХРАНИТЬ ШАБЛОН</button>
           <button type="button" id="uploadToClientBtn" class="upload-to-client-btn">ЗАЛИТЬ НА КЛИЕНТ</button>
         </div>
@@ -737,6 +833,6 @@ $currentConfig = [
     window.templates = <?= json_encode($templates, JSON_UNESCAPED_SLASHES) ?>;
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
   </script>
-  <script src="assets/js/script_admin.js"></script>
+  <script src="dist/js/admin.bundle.js"></script>
 </body>
 </html>

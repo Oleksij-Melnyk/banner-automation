@@ -1,0 +1,19 @@
+# Включаем поддержку Range запросов для видео
+<IfModule mod_headers.c>
+    # Включаем Accept-Ranges для всех файлов
+    Header always set Accept-Ranges bytes
+    
+    # Кэширование для видео файлов
+    <FilesMatch "\.(mp4|avi|mov|wmv|flv|webm)$">
+        Header set Cache-Control "public, max-age=3600"
+        Header set Accept-Ranges bytes
+    </FilesMatch>
+</IfModule>
+
+# Включаем mod_rewrite для красивых URL
+RewriteEngine On
+
+# Перенаправляем все запросы на index.php если файл не существует
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [QSA,L]

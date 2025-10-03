@@ -40,7 +40,7 @@ try {
 // ]);
 
 $images = $pdo->query(<<<'SQL'
-    SELECT ti.id, ti.template_id, t.template_name, t.direction, ti.geo, ti.currency, ti.image_url, ti.text_size, ti.skew_angle, ti.text_alignment, ti.text_color, ti.position_x, ti.position_y
+    SELECT ti.id, ti.template_id, t.template_name, t.direction, ti.geo, ti.currency, ti.image_url, ti.text_size, ti.skew_angle, ti.text_alignment, ti.text_color, ti.position_x, ti.position_y, ti.promo_start, ti.promo_end, ti.size
     FROM template_images ti
     JOIN templates t ON ti.template_id = t.id
     WHERE t.client_access = true
@@ -73,6 +73,9 @@ foreach ($images as $image) {
         'text_color' => $image['text_color'],
         'position_x' => $image['position_x'],
         'position_y' => $image['position_y'],
+        'promo_start' => $image['promo_start'],
+        'promo_end' => $image['promo_end'],
+        'size' => $image['size'],
     ];
 }
 
@@ -128,6 +131,53 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     @keyframes spin {
         to { transform: translate(-50%, -50%) rotate(360deg); }
     }
+    
+
+    .all-controls-row {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+    }
+    
+    .video-size-toggle {
+        display: flex;
+        gap: 10px;
+    }
+    
+    .size-toggle-btn {
+        padding: 8px 16px;
+        border: 2px solid #ccc;
+        background: white;
+        color: #666;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+        font-size: 14px;
+        transition: all 0.2s ease;
+    }
+    
+    .size-toggle-btn:hover {
+        border-color: #0F917E;
+        color: #0F917E;
+    }
+    
+    .size-toggle-btn.active {
+        border: 2px solid #0F917E;
+        background: #0F917E;
+        color: white;
+    }
+    
+    .display-mode-buttons {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+    
+    #canvasContainer {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+    }
   </style>
 </head>
 <body>
@@ -169,9 +219,19 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
       </div>
       <div class="preview-panel">
         <div class="display-mode-selector">
-          <div class="display-mode-buttons">
-            <span data-i18n="display_mode">Режим отображения</span>
-            <button id="oneImageBtn" class="display-mode-button selected">
+          <div class="all-controls-row">
+            <!-- Video Size Toggle Buttons -->
+            <div class="video-size-toggle">
+              <button type="button" class="size-toggle-btn active" data-size="1x1">
+                1×1
+              </button>
+              <button type="button" class="size-toggle-btn" data-size="9x16">
+                9×16
+              </button>
+            </div>
+            <div class="display-mode-buttons">
+              <span data-i18n="display_mode">Режим отображения</span>
+              <button id="oneImageBtn" class="display-mode-button selected">
               <svg width="42" height="42" viewBox="0 0 42 42" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="0.5" y="0.5" width="41" height="41" rx="7.5" stroke="#C1C1C1"/>
                 <rect class="icon-rect" x="6" y="6" width="30" height="30" rx="5" fill="#C9C9C9"/>
@@ -188,6 +248,7 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
                 </svg>
 
             </button>
+            </div>
           </div>
         </div>
         <div id="canvasContainer" class="preview-item" style="position: relative;">
@@ -214,6 +275,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
     window.templates = <?php echo json_encode($templates, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="assets/js/script.js"></script>
+  <script src="dist/js/app.bundle.js"></script>
 </body>
 </html>
