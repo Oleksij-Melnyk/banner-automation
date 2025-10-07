@@ -145,37 +145,16 @@ try {
         $videoH = 1000;
     }
 
-    // Определяем базовые размеры в зависимости от пропорций видео
-    $aspectRatio = $videoW / $videoH;
-    if ($aspectRatio > 1.5) {
-        // Широкое видео (16:9 или подобное) - используем 1000x1000
-        $baseW = 1000;
-        $baseH = 1000;
-        $scaleX = $videoW / $baseW;
-        $scaleY = $videoH / $baseH;
-        $scaleF = min($scaleX, $scaleY);
-        $centerX = $positionX * $scaleX;
-        $centerY = $positionY * $scaleY;
-    } elseif ($aspectRatio < 0.7) {
-        // Высокое видео (9:16) - используем правильное масштабирование с 1080x1920
-        // Координаты в базе хранятся в системе 1080x1920, масштабируем на реальный размер видео
-        $scaleX = $videoW / 1080; // масштаб по X с 1080 на реальную ширину видео
-        $scaleY = $videoH / 1920; // масштаб по Y с 1920 на реальную высоту видео
-        $scaleF = min($scaleX, $scaleY);
-        $centerX = $positionX * $scaleX;
-        $centerY = $positionY * $scaleY;
-    } else {
-        // Квадратное видео (1:1) - используем 1000x1000
-        $baseW = 1000;
-        $baseH = 1000;
-        $scaleX = $videoW / $baseW;
-        $scaleY = $videoH / $baseH;
-        $scaleF = min($scaleX, $scaleY);
-        $centerX = $positionX * $scaleX;
-        $centerY = $positionY * $scaleY;
-    }
+    // Координаты в базе данных уже сохранены относительно реального размера видео
+    // Никакого масштабирования не нужно - используем координаты как есть
+    $centerX = $positionX;
+    $centerY = $positionY;
+    
+    // Размер шрифта тоже используем как есть, без масштабирования
+    $fontSize = max(10, (int)$textSize);
 
-    $fontSize = max(10, (int)round($textSize * $scaleF));
+    // Отладочная информация
+    error_log('[process_video] Using coordinates as-is: video=' . $videoW . 'x' . $videoH . ', center=' . $centerX . ',' . $centerY . ', original_pos=' . $positionX . ',' . $positionY);
 
     $hex = ltrim((string)$textColor, '#');
     if (!preg_match('/^[0-9A-Fa-f]{6}$/', $hex)) { $hex = '000000'; }
@@ -237,9 +216,8 @@ try {
     file_put_contents($textFile, $promoText);
     $textFileEsc = escapeFilterPath($textFile);
 
-    // Рассчитываем ширину области текста в зависимости от базового размера
-    $baseBoxWidth = ($baseW === 225) ? 225 : 450; // Для 9x16 используем меньшую ширину
-    $halfBoxW = (int)round($baseBoxWidth * $scaleX / 2);
+    // Рассчитываем ширину области текста - используем половину ширины видео
+    $halfBoxW = (int)round($videoW / 2);
     $cxStr = number_format($centerX, 2, '.', '');
     $cyStr = number_format($centerY, 2, '.', '');
 

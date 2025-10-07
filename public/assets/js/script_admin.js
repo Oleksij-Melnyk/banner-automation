@@ -32,6 +32,7 @@ import '../css/admin.css'
   
   // Global video state variables
   let currentVideoTime = 0; // Current video position in seconds
+  let lastSeekedTime = 0; // Last seeked time for video restoration
   let isVideoPaused = true; // Video pause state
   
   // Constants and flags for time restoration
@@ -61,6 +62,8 @@ const MAX_RESTORE_ATTEMPTS = 8;
   let currentImageIndex = 0;
   let isDragging = false;
   let dragOffset = { x: 0, y: 0 };
+  let dragStartTime = 0;
+  let dragThreshold = 5; // Minimum distance to start dragging
   let imageDeleteGeo = null;
   let imageDeleteCurrency = null;
 
@@ -132,8 +135,38 @@ const MAX_RESTORE_ATTEMPTS = 8;
     posXInput.value = Math.round(rect.x);
     posYInput.value = Math.round(rect.y);
     
+    // Update timeline positioning to fit within canvas
+    updateTimelinePositioning();
+    
     // Redraw everything
     draw();
+    
+    // Update timeline positioning again after a short delay to ensure CSS is applied
+    setTimeout(() => {
+      updateTimelinePositioning();
+    }, 100);
+  }
+
+  // Function to update timeline positioning based on canvas size
+  function updateTimelinePositioning() {
+    const videoTimelineContainer = document.getElementById('videoTimelineContainer');
+    if (!videoTimelineContainer) return;
+    
+    // Get the actual visual size of the canvas (including CSS scaling)
+    const canvasRect = canvasEl.getBoundingClientRect();
+    const canvasContainerRect = canvasEl.parentElement.getBoundingClientRect();
+    
+    // Calculate the actual canvas width within its container
+    const actualCanvasWidth = canvasRect.width;
+    const margin = 20; // Margin from edges
+    const maxWidth = actualCanvasWidth - (margin * 2);
+        
+    // Ensure timeline doesn't exceed canvas width
+    if (maxWidth > 0) {
+      videoTimelineContainer.style.left = `${margin}px`;
+      videoTimelineContainer.style.right = 'auto'; // Remove right positioning
+      videoTimelineContainer.style.width = `${maxWidth}px`;
+    }
   }
 
   // Function to update button states
@@ -227,7 +260,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
       if (!isNaN(templateId)) {
         loadTemplateData(templateId);
       }
-    }
+    };
   }
 
   // Wait for DOM and data to be fully loaded
@@ -248,7 +281,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
           if (template && template.images && template.images.length > imageIndex) {
             setTimeout(() => {
               navigateToImage(imageIndex);
-            }, 200);
+            }, 500); // Increased delay to ensure template is fully loaded
           }
         }
         return;
@@ -261,6 +294,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
     document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => {
         restoreTemplateState();
+        updateTimelinePositioning();
         // Force draw after template is loaded
         setTimeout(() => {
           draw();
@@ -270,6 +304,8 @@ const MAX_RESTORE_ATTEMPTS = 8;
   } else {
     if (window.templates && Array.isArray(window.templates)) {
       restoreTemplateState();
+      // Update timeline positioning
+      updateTimelinePositioning();
       // Force draw after template is loaded
       setTimeout(() => {
         draw();
@@ -277,6 +313,8 @@ const MAX_RESTORE_ATTEMPTS = 8;
     } else {
       setTimeout(() => {
         restoreTemplateState();
+        // Update timeline positioning
+        updateTimelinePositioning();
         // Force draw after template is loaded
         setTimeout(() => {
           draw();
@@ -397,11 +435,19 @@ const MAX_RESTORE_ATTEMPTS = 8;
     renderGeoList();
     renderCurrencyList();
 
-    const currentGeo = geoSelect.value;
-    const currentCurrency = currencySelect.value;
+    // Check if we have a saved image index from sessionStorage
+    const savedImageIndex = sessionStorage.getItem('selectedImageIndex');
     let initialImageIndex = 0;
 
-    if (template.images && Array.isArray(template.images) && template.images.length > 0) {
+    if (savedImageIndex !== null && template.images && Array.isArray(template.images)) {
+      const parsedIndex = parseInt(savedImageIndex, 10);
+      if (parsedIndex >= 0 && parsedIndex < template.images.length) {
+        initialImageIndex = parsedIndex;
+      }
+    } else if (template.images && Array.isArray(template.images) && template.images.length > 0) {
+      // Fallback: try to find matching image by geo/currency
+      const currentGeo = geoSelect.value;
+      const currentCurrency = currencySelect.value;
       const matchingImageIndex = template.images.findIndex(img =>
         img.geo === currentGeo && img.currency === currentCurrency
       );
@@ -1239,6 +1285,15 @@ const MAX_RESTORE_ATTEMPTS = 8;
   function updateTimeline() {
     if (!previewVideo || !videoDuration) return;
     
+    // Ensure startTime and endTime are within valid bounds
+    const originalStartTime = startTime;
+    const originalEndTime = endTime;
+    startTime = Math.max(0, Math.min(startTime, videoDuration));
+    endTime = Math.max(startTime, Math.min(endTime, videoDuration));
+    
+    // Log if values were clamped
+    
+    
     // Update duration label
     if (durationLabel) {
       durationLabel.textContent = formatTime(videoDuration);
@@ -1254,18 +1309,18 @@ const MAX_RESTORE_ATTEMPTS = 8;
     
     // Update range markers position
     if (startRangeMarker) {
-      const startProgress = (startTime / videoDuration) * 100;
+      const startProgress = Math.max(0, Math.min(100, (startTime / videoDuration) * 100));
       startRangeMarker.style.left = `${startProgress}%`;
     }
     if (endRangeMarker) {
-      const endProgress = (endTime / videoDuration) * 100;
+      const endProgress = Math.max(0, Math.min(100, (endTime / videoDuration) * 100));
       endRangeMarker.style.left = `${endProgress}%`;
     }
     
     // Update selected range background
     if (selectedRange) {
-      const startProgress = (startTime / videoDuration) * 100;
-      const endProgress = (endTime / videoDuration) * 100;
+      const startProgress = Math.max(0, Math.min(100, (startTime / videoDuration) * 100));
+      const endProgress = Math.max(0, Math.min(100, (endTime / videoDuration) * 100));
       selectedRange.style.left = `${startProgress}%`;
       selectedRange.style.width = `${endProgress - startProgress}%`;
     }
@@ -1332,6 +1387,14 @@ const MAX_RESTORE_ATTEMPTS = 8;
     if (videoTimelineContainer) videoTimelineContainer.style.display = 'block';
     setPlayButtonLabel(false);
     
+    // Update timeline positioning to fit current canvas size
+    updateTimelinePositioning();
+    
+    // Update timeline positioning again after a short delay to ensure video is loaded
+    setTimeout(() => {
+      updateTimelinePositioning();
+    }, 200);
+    
     // Wait for video metadata to load
     previewVideo.addEventListener('loadedmetadata', function() {
       videoDuration = previewVideo.duration;
@@ -1353,6 +1416,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
         }
       }
       
+      // Update timeline with proper bounds checking
       updateTimeline();
       
       // Set video to start of promo range if we have a valid range
@@ -1604,30 +1668,59 @@ const MAX_RESTORE_ATTEMPTS = 8;
   }
 
   canvasEl.addEventListener('mousedown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    
     const m = toCanvasCoords(e);
     const imgCoords = getCanvasToImageCoords(m.x, m.y);
     const imgX = imgCoords.x;
     const imgY = imgCoords.y;
     
+    // Check if click is inside the rectangle
     if (imgX >= rect.x - rect.width/2 && imgX <= rect.x + rect.width/2 &&
         imgY >= rect.y - rect.height/2 && imgY <= rect.y + rect.height/2) {
-      isDragging = true;
+      
+      // Record start time and position
+      dragStartTime = Date.now();
       dragOffset.x = imgX - rect.x;
       dragOffset.y = imgY - rect.y;
+      
+      // Add cursor style to indicate potential dragging
+      canvasEl.style.cursor = 'grab';
     }
   });
 
   // Removed play/pause click handler - now only timeline controls video
 
-  window.addEventListener('mousemove', e => {
-    if (!isDragging) return;
+  document.addEventListener('mousemove', e => {
     const m = toCanvasCoords(e);
     const imgCoords = getCanvasToImageCoords(m.x, m.y);
     const imgX = imgCoords.x;
     const imgY = imgCoords.y;
+    
+    // If we're not dragging but mouse is down on rectangle, check if we should start dragging
+    if (!isDragging && dragStartTime > 0) {
+      const timeSinceStart = Date.now() - dragStartTime;
+      const distance = Math.sqrt(Math.pow(imgX - (rect.x + dragOffset.x), 2) + Math.pow(imgY - (rect.y + dragOffset.y), 2));
+      
+      // Start dragging if enough time has passed or mouse moved enough
+      if (timeSinceStart > 50 || distance > dragThreshold) {
+        isDragging = true;
+        canvasEl.style.cursor = 'grabbing';
+        canvasEl.classList.add('dragging');
+      }
+    }
+    
+    if (!isDragging) return;
+    
+    e.preventDefault();
+    e.stopPropagation();
 
+    // Update rectangle position
     rect.x = imgX - dragOffset.x;
     rect.y = imgY - dragOffset.y;
+    
+    // Update input fields
     posXInput.value = Math.round(rect.x);
     posYInput.value = Math.round(rect.y);
     
@@ -1650,9 +1743,10 @@ const MAX_RESTORE_ATTEMPTS = 8;
     }
   });
 
-  window.addEventListener('mouseup', () => {
+  document.addEventListener('mouseup', (e) => {
     if (isDragging) {
-      dragEndTime = Date.now();
+      e.preventDefault();
+      e.stopPropagation();
       
       // Final redraw after dragging to ensure video background is shown
       if (previewVideo && currentVideoUrl && previewVideo.paused) {
@@ -1668,7 +1762,23 @@ const MAX_RESTORE_ATTEMPTS = 8;
         drawOverlay();
       }
     }
+    
+    // Always reset all dragging states
     isDragging = false;
+    dragStartTime = 0;
+    canvasEl.style.cursor = 'default';
+    canvasEl.classList.remove('dragging');
+  });
+
+  // Handle mouse leave during drag
+  canvasEl.addEventListener('mouseleave', (e) => {
+    if (isDragging || dragStartTime > 0) {
+      // Force end drag when mouse leaves canvas
+      isDragging = false;
+      dragStartTime = 0;
+      canvasEl.style.cursor = 'default';
+      canvasEl.classList.remove('dragging');
+    }
   });
 
   image.onload = () => {
@@ -1948,6 +2058,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
     }
 
     // Always add current settings to formData
+    formData.append('template_name', templateName.value);
     formData.append('text_size', sizeInput.value);
     formData.append('skew_angle', angleInput.value);
     formData.append('text_alignment', alignSelect.value);
@@ -1959,7 +2070,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
     formData.append('video_size', currentVideoSize);
     formData.append('promo_start', promoStartInput.value);
     formData.append('promo_end', promoEndInput.value);
-    
+     
     fetch('admin.php', {
         method: 'POST',
         body: formData
@@ -2095,8 +2206,15 @@ const MAX_RESTORE_ATTEMPTS = 8;
       angleInput.value = imageObject.skew_angle;
       alignSelect.value = imageObject.text_alignment;
       colorInput.value = imageObject.text_color.replace('#', '');
-      posXInput.value = imageObject.position_x;
-      posYInput.value = imageObject.position_y;
+      
+      // Update rectangle position first
+      rect.x = imageObject.position_x;
+      rect.y = imageObject.position_y;
+      
+      // Then update position inputs
+      posXInput.value = Math.round(rect.x);
+      posYInput.value = Math.round(rect.y);
+      
       currentImageUrl = imageObject.image_url;
 
       // Update geo and currency dropdowns
@@ -2122,14 +2240,11 @@ const MAX_RESTORE_ATTEMPTS = 8;
       if (imageObject.promo_start !== undefined && imageObject.promo_end !== undefined) {
         startTime = parseFloat(imageObject.promo_start);
         endTime = parseFloat(imageObject.promo_end);
-        updateTimeline();
-        // Force redraw to show promo with correct time range
-        draw();
+        // Don't call updateTimeline here yet, wait for video to load
       } else {
         // Reset to default if no time range is saved
         startTime = 0;
         endTime = 0;
-        draw();
       }
 
       if (imageObject.image_url && imageObject.image_url !== 'tmp') {
@@ -2137,7 +2252,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
         const previewFilename = imageObject.image_url.split('/').pop();
         const videoFilename = previewFilename.replace(/\.(jpg|jpeg|png)$/i, '.mp4');
         const videoUrl = '/uploads/videos/' + videoFilename;
-        
+                
         // Подготавливаем видео
         prepareVideo(videoUrl);
         
@@ -2149,22 +2264,15 @@ const MAX_RESTORE_ATTEMPTS = 8;
         image.width = 1000;
         image.height = 1000;
         
-      rect.x = imageObject.position_x;
-      rect.y = imageObject.position_y;
-      
-      // Синхронизируем поля ввода с новыми значениями rect
-      posXInput.value = Math.round(rect.x);
-      posYInput.value = Math.round(rect.y);
-      
-      // Force redraw after a short delay to ensure video is loaded
-      setTimeout(() => {
-        // Set video to start of promo range if we have a valid range
-        if (startTime > 0 && endTime > startTime && previewVideo) {
-          previewVideo.currentTime = startTime;
-          currentVideoTime = startTime;
-        }
-        requestAnimationFrame(draw);
-      }, 200);
+        // Force redraw after a short delay to ensure video is loaded
+        setTimeout(() => {
+          // Set video to start of promo range if we have a valid range
+          if (startTime > 0 && endTime > startTime && previewVideo) {
+            previewVideo.currentTime = startTime;
+            currentVideoTime = startTime;
+          }
+          draw();
+        }, 200);
       } else {
         currentImageUrl = null;
         prepareVideo(null);
@@ -2179,10 +2287,10 @@ const MAX_RESTORE_ATTEMPTS = 8;
       angleInput.value = 0;
       alignSelect.value = 'center';
       colorInput.value = '000000';
-      posXInput.value = 500;
-      posYInput.value = 500;
       rect.x = 500;
       rect.y = 500;
+      posXInput.value = 500;
+      posYInput.value = 500;
       currentImageUrl = null;
       prepareVideo(null);
       canvasEl.style.backgroundImage = 'none';
@@ -2203,6 +2311,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
     if (!imageNavButtonsContainer) return;
     imageNavButtonsContainer.innerHTML = '';
     if (!images || !Array.isArray(images) || images.length === 0) return;
+    
 
     const total = images.length;
     const maxButtons = 5;
@@ -2241,7 +2350,11 @@ const MAX_RESTORE_ATTEMPTS = 8;
   // Function to navigate to a specific image by index
   function navigateToImage(index) {
     const template = window.templates.find(t => t.id === selectedTemplateId);
-    if (!template || !template.images || template.images.length === 0) {
+    if (!template) {
+      return;
+    }
+    
+    if (!template.images || template.images.length === 0) {
       return;
     }
 
@@ -2251,7 +2364,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
     } else if (newIndex >= template.images.length) {
       newIndex = 0; // Wrap around to beginning
     }
-
+    
     currentImageIndex = newIndex;
     displayImageSettings(template.images[currentImageIndex]);
     renderImageNavigationButtons(template.images, currentImageIndex);
@@ -2362,6 +2475,11 @@ const MAX_RESTORE_ATTEMPTS = 8;
 
   // Load currencies on page load
   loadAllCurrencies();
+
+  // Add window resize handler to update timeline positioning
+  window.addEventListener('resize', () => {
+    updateTimelinePositioning();
+  });
 
   // Add click handlers for currency suggestions
   if (currencySuggestions) {
