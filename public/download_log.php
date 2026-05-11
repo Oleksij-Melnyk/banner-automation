@@ -4,7 +4,8 @@
 require __DIR__ . '/auth.php'; // Защита: только для авторизованных админов
 requireAdmin();
 
-$logFile = '/var/www/log.txt';
+// Определяем путь к файлу лога в зависимости от окружения
+$logFile = dirname(__DIR__) . '/log.txt';
 if (!file_exists($logFile)) {
     http_response_code(404);
     echo "Log file not found";

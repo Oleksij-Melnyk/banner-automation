@@ -9,7 +9,6 @@ import '../css/index.css'
   const geoSelect      = document.getElementById('geoSelect');
   const currencySelect = document.getElementById('currencySelect');
   const directionSelect = document.getElementById('directionSelect');
-  const sizeToggleBtns = document.querySelectorAll('.size-toggle-btn');
   const oneImageBtn = document.getElementById('oneImageBtn');
   const manyImagesBtn = document.getElementById('manyImagesBtn');
   const canvasContainer = document.getElementById('canvasContainer');
@@ -92,8 +91,8 @@ import '../css/index.css'
       selectAllBtn.style.cursor = 'not-allowed';
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       canvas.style.backgroundImage = '';
-      // Устанавливаем размер canvas в зависимости от выбранного размера
-      const selectedSize = document.querySelector('.size-toggle-btn.active')?.dataset.size || '1x1';
+      // Устанавливаем размер canvas в зависимости от размера текущего шаблона
+      const selectedSize = currentTemplate ? currentTemplate.size : '1x1';
       updateCanvasSize(selectedSize);
       // показать кнопку плей, если у шаблона есть видео
       if (currentTemplate && currentTemplate.video_url) {
@@ -152,17 +151,58 @@ import '../css/index.css'
 
     const selectedGeo = geoSelect.value;
     const selectedCurrency = currencySelect.value;
-    const selectedSize = document.querySelector('.size-toggle-btn.active')?.dataset.size || '1x1';
 
     const filteredTemplates = window.templates.filter(template => {
       const hasGeo = !selectedGeo || template.geo === selectedGeo;
       const hasCurrency = !selectedCurrency || template.currency === selectedCurrency;
       const hasDirection = !directionSelect.value || directionSelect.value === 'all' || template.direction === directionSelect.value;
-      const hasSize = template.size === selectedSize;
-      return hasGeo && hasCurrency && hasDirection && hasSize;
+      return hasGeo && hasCurrency && hasDirection;
     });
 
-    filteredTemplates.forEach(template => {
+    // Сортируем по размеру: сначала 1x1, потом 9x16
+    const sortedTemplates = filteredTemplates.sort((a, b) => {
+      if (a.size === '1x1' && b.size === '9x16') return -1;
+      if (a.size === '9x16' && b.size === '1x1') return 1;
+      return 0;
+    });
+
+    let hasShown1x1 = false;
+    let hasShown9x16 = false;
+
+    sortedTemplates.forEach(template => {
+      // Добавляем серую линию перед первым 9x16 элементом
+      if (template.size === '9x16' && !hasShown9x16 && hasShown1x1) {
+        const separatorDiv = document.createElement('div');
+        separatorDiv.style.cssText = `
+          width: 100%;
+          height: 1px;
+          background-color: #ccc;
+          margin: 10px 0;
+          position: relative;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        `;
+        
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = '9×16';
+        labelSpan.style.cssText = `
+          background-color: white;
+          padding: 0 15px;
+          color: #666;
+          font-weight: bold;
+          font-size: 14px;
+        `;
+        
+        separatorDiv.appendChild(labelSpan);
+        galleryContainer.appendChild(separatorDiv);
+        hasShown9x16 = true;
+      }
+      
+      if (template.size === '1x1') {
+        hasShown1x1 = true;
+      }
+
       const wrapper = document.createElement('div');
       wrapper.classList.add('gallery-item-wrapper');
       
@@ -214,11 +254,18 @@ import '../css/index.css'
           // Устанавливаем временные рамки для отображения промокода
           promoStartTime = parseFloat(template.promo_start) || 0;
           promoEndTime = parseFloat(template.promo_end) || 0;
+          // Обновляем размер канваса в соответствии с размером шаблона
+          const templateSize = template.size || '1x1';
+          updateCanvasSize(templateSize);
           prepareVideo(currentTemplate);
           drawOneVideo(currentTemplate);
           if (spinner) {
             spinner.style.display = 'none';
           }
+          // Перерисовываем текст после небольшой задержки для гарантии
+          setTimeout(() => {
+            drawOneVideo(currentTemplate);
+          }, 100);
         }
       });
 
@@ -259,6 +306,52 @@ import '../css/index.css'
     });
   }
 
+  // Функция для проверки статуса задачи
+  async function checkTaskStatus(taskId) {
+    try {
+      const response = await fetch(`/check_status.php?task_id=${encodeURIComponent(taskId)}`);
+      if (!response.ok) {
+        throw new Error('Failed to check task status');
+      }
+      const data = await response.json();
+      return data.task;
+    } catch (error) {
+      console.error('Error checking task status:', error);
+      return null;
+    }
+  }
+
+  // Функция для ожидания завершения задачи
+  async function waitForTaskCompletion(taskId, maxWaitTime = 300000) {
+    const startTime = Date.now();
+    const checkInterval = 2000; // Проверяем каждые 2 секунды
+
+    return new Promise((resolve, reject) => {
+      const checkStatus = async () => {
+        if (Date.now() - startTime > maxWaitTime) {
+          reject(new Error('Timeout waiting for task completion'));
+          return;
+        }
+
+        const task = await checkTaskStatus(taskId);
+        if (!task) {
+          setTimeout(checkStatus, checkInterval);
+          return;
+        }
+
+        if (task.status === 'completed') {
+          resolve(task);
+        } else if (task.status === 'failed') {
+          reject(new Error(task.error || 'Task processing failed'));
+        } else {
+          setTimeout(checkStatus, checkInterval);
+        }
+      };
+
+      checkStatus();
+    });
+  }
+
   async function downloadVideo() {
     if (!currentTemplate) return;
     
@@ -280,7 +373,7 @@ import '../css/index.css'
     }
     
     try {
-      // Отправляем запрос на обработку видео
+      // Добавляем задачу в очередь
       const formData = new FormData();
       formData.append('video_path', currentTemplate.video_url);
       formData.append('promo_text', txt);
@@ -293,37 +386,33 @@ import '../css/index.css'
       formData.append('promo_start', promoStartTime);
       formData.append('promo_end', promoEndTime);
       
-      const response = await fetch('/process_video.php', {
+      const addResponse = await fetch('/add_task.php', {
         method: 'POST',
         body: formData
       });
       
-      if (!response.ok) {
-        // Если ответ не успешный, пытаемся получить JSON с ошибкой
-        try {
-          const errorResult = await response.json();
-          throw new Error(errorResult.error || 'HTTP error: ' + response.status);
-        } catch (jsonError) {
-          throw new Error('HTTP error: ' + response.status);
-        }
+      if (!addResponse.ok) {
+        const errorResult = await addResponse.json().catch(() => ({}));
+        throw new Error(errorResult.error || 'Failed to add task to queue');
       }
       
-      // Получаем blob из ответа (видео поток)
-      const videoBlob = await response.blob();
+      const addData = await addResponse.json();
+      const taskId = addData.task_id;
       
-      // Создаем ссылку для скачивания
+      // Ждем завершения обработки
+      await waitForTaskCompletion(taskId);
+      
+      // Скачиваем готовый файл
       const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
       const cur = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'CUR';
       const dir = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'DIR';
-      const filename = `${txt}_${geo}_${cur}_${dir}.mp4`;
+      
+      const downloadUrl = `/download_task.php?task_id=${encodeURIComponent(taskId)}&geo=${encodeURIComponent(geo)}&cur=${encodeURIComponent(cur)}&dir=${encodeURIComponent(dir)}`;
       
       const link = document.createElement('a');
-      link.download = filename;
-      link.href = URL.createObjectURL(videoBlob);
+      link.href = downloadUrl;
+      link.download = `${txt}_${geo}_${cur}_${dir}.mp4`;
       link.click();
-      
-      // Освобождаем память
-      URL.revokeObjectURL(link.href);
       
       const localization = `${geo}_${cur}`;
       logBannerDownload(localization, 1, txt);
@@ -338,84 +427,96 @@ import '../css/index.css'
     }
   }
 
-  async function processVideosInParallel(items, concurrencyLimit = 2) {
-    const results = [];
-    const chunks = [];
-    for (let i = 0; i < items.length; i += concurrencyLimit) {
-      chunks.push(items.slice(i, i + concurrencyLimit));
+  async function processVideosInParallel(items) {
+    const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
+    if (!txt) {
+      throw new Error('Promo text is required');
     }
-    
-    for (const chunk of chunks) {
-      const chunkPromises = chunk.map(async (item) => {
-        try {
-          const imgEl = item.querySelector('img');
-          if (!imgEl) {
-            console.error('Image element not found in selected item');
-            return null;
-          }
-          const imageId = imgEl.getAttribute('data-image-id');
-          const template = window.templates.find(t => t.image_id == imageId);
-          if (!template) {
-            console.error('Template not found for image ID:', imageId);
-            return null;
-          }
-          
-          if (!template.video_url) {
-            console.error('Video URL not found for template:', template.id);
-            return null;
-          }
-          
-          const txt = textInput && textInput.value ? textInput.value.trim().toUpperCase() : '';
-          if (!txt) {
-            console.error('Promo text is required');
-            return null;
-          }
-          
-          // Отправляем запрос на обработку видео
-          const formData = new FormData();
-          formData.append('video_path', template.video_url);
-          formData.append('promo_text', txt);
-          formData.append('text_size', sizeInput && sizeInput.value ? sizeInput.value : template.text_size || 45);
-          formData.append('skew_angle', template.skew_angle || 0);
-          formData.append('text_alignment', template.text_alignment || 'center');
-          formData.append('text_color', template.text_color || '#000000');
-          formData.append('position_x', template.position_x || 0);
-          formData.append('position_y', template.position_y || 0);
-          formData.append('promo_start', template.promo_start || 0);
-          formData.append('promo_end', template.promo_end || 0);
-          
-          const response = await fetch('/process_video.php', {
-            method: 'POST',
-            body: formData
-          });
-          
-          if (!response.ok) {
-            // Если ответ не успешный, пытаемся получить JSON с ошибкой
-            try {
-              const errorResult = await response.json();
-              throw new Error(errorResult.error || 'HTTP error: ' + response.status);
-            } catch (jsonError) {
-              throw new Error('HTTP error: ' + response.status);
-            }
-          }
-          
-          // Получаем blob из ответа (видео поток)
-          const videoBlob = await response.blob();
-          
-          return {
-            filename: `${txt}_${template.geo || 'GEO'}_${template.currency || 'CUR'}_${template.direction || 'DIR'}_${template.image_id}.mp4`,
-            videoBlob: videoBlob
-          };
-        } catch (error) {
-          console.error('Error processing video:', error);
-          return null;
+
+    // Сначала добавляем все задачи в очередь
+    const tasks = [];
+    for (const item of items) {
+      try {
+        const imgEl = item.querySelector('img');
+        if (!imgEl) {
+          console.error('Image element not found in selected item');
+          continue;
         }
-      });
-      
-      const chunkResults = await Promise.all(chunkPromises);
-      results.push(...chunkResults.filter(Boolean));
+        const imageId = imgEl.getAttribute('data-image-id');
+        const template = window.templates.find(t => t.image_id == imageId);
+        if (!template) {
+          console.error('Template not found for image ID:', imageId);
+          continue;
+        }
+        
+        if (!template.video_url) {
+          console.error('Video URL not found for template:', template.id);
+          continue;
+        }
+
+        // Добавляем задачу в очередь
+        const formData = new FormData();
+        formData.append('video_path', template.video_url);
+        formData.append('promo_text', txt);
+        formData.append('text_size', sizeInput && sizeInput.value ? sizeInput.value : template.text_size || 45);
+        formData.append('skew_angle', template.skew_angle || 0);
+        formData.append('text_alignment', template.text_alignment || 'center');
+        formData.append('text_color', template.text_color || '#000000');
+        formData.append('position_x', template.position_x || 0);
+        formData.append('position_y', template.position_y || 0);
+        formData.append('promo_start', template.promo_start || 0);
+        formData.append('promo_end', template.promo_end || 0);
+        
+        const response = await fetch('/add_task.php', {
+          method: 'POST',
+          body: formData
+        });
+        
+        if (!response.ok) {
+          const errorResult = await response.json().catch(() => ({}));
+          console.error('Failed to add task:', errorResult.error);
+          continue;
+        }
+        
+        const data = await response.json();
+        tasks.push({
+          taskId: data.task_id,
+          template: template,
+          filename: `${txt}_${template.geo || 'GEO'}_${template.currency || 'CUR'}_${template.direction || 'DIR'}_${template.image_id}.mp4`
+        });
+      } catch (error) {
+        console.error('Error adding task:', error);
+      }
     }
-    return results;
+
+    // Ждем завершения всех задач
+    const completedTasks = [];
+    for (const task of tasks) {
+      try {
+        await waitForTaskCompletion(task.taskId);
+        completedTasks.push(task);
+      } catch (error) {
+        console.error('Task failed:', task.taskId, error);
+      }
+    }
+
+    // Скачиваем все готовые файлы
+    const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
+    const cur = currencySelect && currencySelect.value ? currencySelect.value.trim().toUpperCase() : 'CUR';
+    const dir = directionSelect && directionSelect.value ? directionSelect.value.trim().toUpperCase() : 'DIR';
+
+    for (const task of completedTasks) {
+      const downloadUrl = `/download_task.php?task_id=${encodeURIComponent(task.taskId)}&geo=${encodeURIComponent(geo)}&cur=${encodeURIComponent(cur)}&dir=${encodeURIComponent(dir)}`;
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = task.filename;
+      link.click();
+      
+      // Небольшая задержка между скачиваниями
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+
+    return completedTasks;
   }
 
   downloadBtn?.addEventListener('click', async () => {
@@ -434,25 +535,18 @@ import '../css/index.css'
         return;
       }
 
+      // Показываем спиннер для множественной обработки
+      const spinner = document.querySelector('.spinner');
+      if (spinner) {
+        spinner.style.display = 'block';
+      }
+
       try {
         const processedFiles = await processVideosInParallel(Array.from(selectedItems));
 
         if (processedFiles.length === 0) {
           throw new Error('No files were processed successfully');
         }
-
-        // Скачиваем каждое видео отдельно
-        processedFiles.forEach(({ filename, videoBlob }) => {
-          const link = document.createElement('a');
-          link.download = filename;
-          link.href = URL.createObjectURL(videoBlob);
-          link.click();
-          
-          // Освобождаем память
-          setTimeout(() => {
-            URL.revokeObjectURL(link.href);
-          }, 100);
-        });
 
         // Логируем скачивание
         const geo = geoSelect && geoSelect.value ? geoSelect.value.trim().toUpperCase() : 'GEO';
@@ -461,8 +555,13 @@ import '../css/index.css'
         const localization = `${geo}_${val}`;
         logBannerDownload(localization, selectedItems.length, promo);
       } catch (error) {
-        console.error('Error creating zip:', error);
-        alert('Произошла ошибка при создании архива. Пожалуйста, попробуйте еще раз.');
+        console.error('Error processing videos:', error);
+        alert('Произошла ошибка при обработке видео: ' + error.message);
+      } finally {
+        // Скрываем спиннер
+        if (spinner) {
+          spinner.style.display = 'none';
+        }
       }
     }
   });
@@ -592,26 +691,6 @@ import '../css/index.css'
       });
     }
 
-    // Добавляем обработчики для кнопок размера
-    sizeToggleBtns.forEach(btn => {
-      btn.addEventListener('click', function() {
-        // Убираем активный класс со всех кнопок
-        sizeToggleBtns.forEach(b => {
-          b.classList.remove('active');
-        });
-        // Добавляем активный класс к нажатой кнопке
-        this.classList.add('active');
-        
-        // Обновляем размер canvas
-        const selectedSize = this.dataset.size;
-        updateCanvasSize(selectedSize);
-        
-        if (oneImageBtn && oneImageBtn.classList.contains('selected')) {
-          selectDisplayMode('many');
-        }
-        loadGalleryImages();
-      });
-    });
 
     const langBtn = document.getElementById('langSwitchBtn');
     if (langBtn) {
@@ -662,12 +741,17 @@ import '../css/index.css'
       const videoWidth = previewVideo ? previewVideo.videoWidth : 1080;
       const videoHeight = previewVideo ? previewVideo.videoHeight : 1920;
       
-      // X: координата_из_базы / (videoWidth/225)
-      // Y: координата_из_базы / (videoHeight/400)
-      centerX = (template.position_x || 0) / (videoWidth / 225);
-      centerY = (template.position_y || 0) / (videoHeight / 400);
-      // Масштаб для 9x16 - уменьшаем размеры пропорционально
-      scale = 225 / videoWidth;
+      // Используем логику как в админке для правильного позиционирования
+      const { dx, dy, drawWidth, drawHeight } = getContainDrawParams(
+        videoWidth, 
+        videoHeight, 
+        canvas.width, 
+        canvas.height
+      );
+      const videoScale = Math.min(drawWidth / videoWidth, drawHeight / videoHeight);
+      centerX = dx + (template.position_x || 0) * videoScale;
+      centerY = dy + (template.position_y || 0) * videoScale;
+      scale = videoScale;
     }
     
     let angle = parseFloat(template.skew_angle) || 0;
@@ -696,13 +780,12 @@ import '../css/index.css'
       
       let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
       
-      // Применяем масштабирование к размеру шрифта (как в админке)
-      fontSize = fontSize * scale;
+      // Размер шрифта без дополнительного масштабирования (scale уже учтен в координатах)
       
       if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-      if (fontSize < 30) fontSize = 30; // Увеличиваем минимальный размер шрифта еще больше
+      if (fontSize < 10) fontSize = 10; // Увеличиваем минимальный размер шрифта еще больше
       
-      ctx.font = `900 italic ${fontSize}px Inter`;
+      ctx.font = `900 italic ${fontSize * scale}px Inter`;
       ctx.fillStyle = textColor;
       ctx.textAlign = template.text_alignment || 'center';
       ctx.textBaseline = 'middle';
@@ -757,12 +840,17 @@ import '../css/index.css'
       const videoWidth = previewVideo ? previewVideo.videoWidth : 1080;
       const videoHeight = previewVideo ? previewVideo.videoHeight : 1920;
       
-      // X: координата_из_базы / (videoWidth/225)
-      // Y: координата_из_базы / (videoHeight/400)
-      centerX = (template.position_x || 0) / (videoWidth / 225);
-      centerY = (template.position_y || 0) / (videoHeight / 400);
-      // Масштаб для 9x16 - уменьшаем размеры пропорционально
-      scale = 225 / videoWidth;
+      // Используем логику как в админке для правильного позиционирования
+      const { dx, dy, drawWidth, drawHeight } = getContainDrawParams(
+        videoWidth, 
+        videoHeight, 
+        canvas.width, 
+        canvas.height
+      );
+      const videoScale = Math.min(drawWidth / videoWidth, drawHeight / videoHeight);
+      centerX = dx + (template.position_x || 0) * videoScale;
+      centerY = dy + (template.position_y || 0) * videoScale;
+      scale = videoScale;
     }
     
     const angle = parseFloat(template.skew_angle) || 0;
@@ -787,12 +875,11 @@ import '../css/index.css'
     if (textColor && !textColor.startsWith('#')) textColor = '#' + textColor;
     let fontSize = template.text_size ? parseInt(template.text_size, 10) : 45;
     
-    // Применяем масштабирование к размеру шрифта (как в админке)
-    fontSize = fontSize * scale;
+    // Размер шрифта без дополнительного масштабирования (scale уже учтен в координатах)
     
     if (txt.length > 6) fontSize = fontSize - 2 * (txt.length - 6);
-    if (fontSize < 30) fontSize = 30; // Увеличиваем минимальный размер шрифта еще больше
-    ctx.font = `900 italic ${fontSize}px Inter`;
+    if (fontSize < 10) fontSize = 10; // Увеличиваем минимальный размер шрифта еще больше
+     ctx.font = `900 italic ${fontSize * scale}px Inter`;
     ctx.fillStyle = textColor;
     ctx.textAlign = template.text_alignment || 'center';
     ctx.textBaseline = 'middle';

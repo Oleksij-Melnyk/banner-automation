@@ -21,7 +21,8 @@ function getUserIP() {
     }
 }
 
-$logFile = '/var/www/log.txt';
+// Определяем путь к файлу лога в зависимости от окружения
+$logFile = dirname(__DIR__) . '/log.txt';
 $id = 1;
 if (file_exists($logFile)) {
     $id = count(file($logFile, FILE_SKIP_EMPTY_LINES)) + 1;

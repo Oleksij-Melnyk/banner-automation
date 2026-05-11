@@ -8,7 +8,8 @@ module.exports = {
   mode: 'production',
   entry: {
     app: './public/assets/js/script.js',
-    admin: './public/assets/js/script_admin.js'
+    admin: './public/assets/js/script_admin.js',
+    zip_override: './public/assets/js/zip_override.js'
   },
   output: {
     filename: 'js/[name].bundle.js',

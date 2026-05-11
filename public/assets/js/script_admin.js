@@ -333,9 +333,6 @@ const MAX_RESTORE_ATTEMPTS = 8;
       div.dataset.value = val;
       div.innerHTML = `
         <span>${val}</span>
-        <button type="button" class="clear-geo-btn">
-          <img src="assets/images/clear.svg" alt="clear">
-        </button>
       `;
       if (geoSelect && geoSelect.value === val) {
         div.classList.add('selected-geo');
@@ -462,6 +459,9 @@ const MAX_RESTORE_ATTEMPTS = 8;
     
     // Save current image index
     sessionStorage.setItem('selectedImageIndex', currentImageIndex);
+    
+    // Update delete button visibility after everything is loaded
+    updateDeleteButtonVisibility();
   }
 
   templateList.addEventListener('click', function(e) {
@@ -2272,6 +2272,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
             currentVideoTime = startTime;
           }
           draw();
+          updateDeleteButtonVisibility();
         }, 200);
       } else {
         currentImageUrl = null;
@@ -2280,6 +2281,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
         ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
         // For images, always show promo
         draw();
+        updateDeleteButtonVisibility();
       }
     } else {
       // Reset form if no image found
@@ -2303,6 +2305,7 @@ const MAX_RESTORE_ATTEMPTS = 8;
       updateSizeToggleButtons('1x1');
     }
     updateColorPreview();
+    updateDeleteButtonVisibility();
   }
 
   // Function to render image navigation buttons
@@ -2368,35 +2371,12 @@ const MAX_RESTORE_ATTEMPTS = 8;
     currentImageIndex = newIndex;
     displayImageSettings(template.images[currentImageIndex]);
     renderImageNavigationButtons(template.images, currentImageIndex);
+    updateDeleteButtonVisibility();
     
     // Save current image index
     sessionStorage.setItem('selectedImageIndex', currentImageIndex);
   }
 
-  // Делегирование событий для кнопок clear в дропдауне
-  if (geoSelectOptions) {
-    geoSelectOptions.addEventListener('click', function(e) {
-      if (e.target.closest('.clear-geo-btn')) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const geoItem = e.target.closest('.select-item');
-        const geo = geoItem.dataset.value;
-        const currencySelect = document.getElementById('currencySelect');
-        const currency = currencySelect ? currencySelect.value : '';
-
-        if (!geo || !currency) {
-          console.error('Geo or currency not found', {geo, currency});
-          return;
-        }
-
-        // Сохраняем параметры для удаления и показываем модалку
-        imageDeleteGeo = geo;
-        imageDeleteCurrency = currency;
-        document.getElementById('deleteImageModal').style.display = 'flex';
-      }
-    });
-  }
 
   // --- Обработчики для модального окна удаления картинки ---
   const deleteImageModal = document.getElementById('deleteImageModal');
@@ -2458,6 +2438,60 @@ const MAX_RESTORE_ATTEMPTS = 8;
   if (customSelect) customSelect.classList.remove('hidden');
   const inputWithButton = document.querySelector('.input-with-button');
   if (inputWithButton) inputWithButton.style.display = 'none';
+
+  // Handle delete current image button
+  const deleteCurrentImageBtn = document.getElementById('deleteCurrentImageBtn');
+  
+  // Show/hide delete button based on whether there's a current image
+  function updateDeleteButtonVisibility() {
+    if (!deleteCurrentImageBtn || !selectedTemplateId) {
+      return;
+    }
+    const template = window.templates.find(t => t.id === selectedTemplateId);
+    if (!template || !template.images) {
+      deleteCurrentImageBtn.style.display = 'none';
+      return;
+    }
+    
+    // Check if images is an array
+    if (!Array.isArray(template.images) || template.images.length === 0) {
+      deleteCurrentImageBtn.style.display = 'none';
+      return;
+    }
+    
+    const currentGeo = geoSelect.value;
+    const currentCurrency = currencySelect.value;
+    
+    // Find if there's an image matching current geo/currency
+    const hasMatchingImage = template.images.some(img => 
+      img.geo === currentGeo && img.currency === currentCurrency
+    );
+    
+    if (hasMatchingImage) {
+      deleteCurrentImageBtn.style.display = 'block';
+    } else {
+      deleteCurrentImageBtn.style.display = 'none';
+    }
+  }
+  
+  // Add click handler for delete button
+  if (deleteCurrentImageBtn) {
+    deleteCurrentImageBtn.addEventListener('click', function() {
+      if (!selectedTemplateId || !geoSelect.value || !currencySelect.value) return;
+      
+      imageDeleteGeo = geoSelect.value;
+      imageDeleteCurrency = currencySelect.value;
+      document.getElementById('deleteImageModal').style.display = 'flex';
+    });
+  }
+  
+  // Call this function when geo or currency changes
+  if (geoSelect) {
+    geoSelect.addEventListener('change', updateDeleteButtonVisibility);
+  }
+  if (currencySelect) {
+    currencySelect.addEventListener('change', updateDeleteButtonVisibility);
+  }
 
   // Function to load all currencies from database
   function loadAllCurrencies() {

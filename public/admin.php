@@ -32,6 +32,11 @@ try {
     exit(1);
 }
 
+// Ensure tg_app_access column exists (added for Telegram miniapp)
+try {
+    $pdo->exec("ALTER TABLE templates ADD COLUMN IF NOT EXISTS tg_app_access BOOLEAN NOT NULL DEFAULT false");
+} catch (PDOException $e) { /* already exists */ }
+
 // Удаляем инициализацию S3
 // $s3 = new S3Client([
 //     'version'     => 'latest',
@@ -256,6 +261,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new Exception('Template not found');
                 }
 
+                header('Content-Type: application/json; charset=UTF-8');
+                echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
+                exit;
+            } elseif ($_POST['action'] === 'enable_tg_access' || $_POST['action'] === 'disable_tg_access') {
+                $template_id = isset($_POST['template_id']) ? (int)$_POST['template_id'] : 0;
+                if ($template_id <= 0) {
+                    throw new Exception('Invalid template ID');
+                }
+                $new_status = $_POST['action'] === 'enable_tg_access' ? 'true' : 'false';
+                $stmt = $pdo->prepare("UPDATE templates SET tg_app_access = ? WHERE id = ?");
+                $stmt->execute([$new_status, $template_id]);
+                if ($stmt->rowCount() === 0) {
+                    throw new Exception('Template not found');
+                }
                 header('Content-Type: application/json; charset=UTF-8');
                 echo json_encode(['success' => true], JSON_UNESCAPED_UNICODE);
                 exit;
@@ -522,7 +541,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $templates = $pdo->query(<<<'SQL'
-    SELECT t.id, t.template_name, t.direction, t.client_access, t.created_at,
+    SELECT t.id, t.template_name, t.direction, t.client_access, t.tg_app_access, t.created_at,
            array_remove(array_agg(DISTINCT ti.geo), NULL) AS geo_list,
            array_remove(array_agg(DISTINCT ti.currency), NULL) AS currency_list,
            array_agg(
@@ -579,6 +598,12 @@ $currentConfig = [
   <title>Админ-панель</title>
   <link rel="stylesheet" href="assets/css/admin.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;900&display=swap" rel="stylesheet">
+  <style>
+    .tg-access-btn { background: none; border: none; cursor: pointer; color: #ccc; padding: 3px; border-radius: 4px; transition: color 0.2s; flex-shrink: 0; display: inline-flex; align-items: center; vertical-align: middle; }
+    .tg-access-btn:hover { color: #0F917E; }
+    .tg-access-btn.tg-enabled { color: #0F917E; }
+    .tg-access-btn:disabled { opacity: 0.5; cursor: wait; }
+  </style>
   <script src="https://cdn.jsdelivr.net/npm/fabric@5.2.4/dist/fabric.min.js"></script>
   <script>
   </script>
@@ -594,10 +619,18 @@ $currentConfig = [
       </h2>
       <div id="templateList" class="template-list-store">
         <?php foreach ($templates as $tpl): ?>
+          <?php $isTg = ($tpl['tg_app_access'] === 't' || $tpl['tg_app_access'] === true); ?>
           <div class="template-item <?php echo $tpl['client_access'] ? 'client-access' : ''; ?>"
               data-id="<?php echo (int)$tpl['id']; ?>"
               data-name="<?php echo htmlspecialchars($tpl['template_name'], ENT_QUOTES); ?>">
             <span><?php echo htmlspecialchars($tpl['template_name'], ENT_QUOTES); ?></span>
+            <button class="tg-access-btn <?php echo $isTg ? 'tg-enabled' : ''; ?>"
+                    data-id="<?php echo (int)$tpl['id']; ?>"
+                    data-tg="<?php echo $isTg ? '1' : '0'; ?>"
+                    type="button"
+                    title="<?php echo $isTg ? 'Убрать из ТГ' : 'Залить в ТГ'; ?>">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.447 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.12l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.833.941z"/></svg>
+            </button>
             <button class="delete-template-btn"
                     data-id="<?php echo (int)$tpl['id']; ?>"
                     type="button">
@@ -638,9 +671,6 @@ $currentConfig = [
                     <?php foreach ($template['geo_list'] as $geo): ?>
                       <div class="select-item" data-value="<?php echo htmlspecialchars($geo); ?>">
                         <span><?php echo htmlspecialchars($geo); ?></span>
-                        <button type="button" class="clear-geo-btn">
-                          <img src="assets/images/clear.svg" alt="clear">
-                        </button>
                       </div>
                     <?php endforeach; ?>
                   <?php endforeach; ?>
@@ -751,12 +781,15 @@ $currentConfig = [
       <a href="logout.php" class="logout-btn">ВЫХОД<img src="assets/images/logout.svg" alt="logout" style="margin-left: 8px; vertical-align: middle;"></a>
         <div class="canvas-and-controls">
           <!-- Video Size Toggle Buttons -->
-          <div class="video-size-toggle" style="display: flex; gap: 10px; justify-content: flex-start; margin-left: 12px; width: 60%;">
+          <div class="video-size-toggle" style="display: flex; gap: 10px; justify-content: flex-start; align-items: center; margin-left: 12px; width: 60%;">
             <button type="button" class="size-toggle-btn active" data-size="1x1" style="padding: 8px 16px; border: 2px solid #0F917E; background: #0F917E; color: white; border-radius: 6px; cursor: pointer; font-weight: bold;">
               1x1
             </button>
             <button type="button" class="size-toggle-btn" data-size="9x16" style="padding: 8px 16px; border: 2px solid #ccc; background: white; color: #666; border-radius: 6px; cursor: pointer; font-weight: bold;">
               9x16
+            </button>
+            <button type="button" id="deleteCurrentImageBtn" style="padding: 8px 8px; border: none; margin-left: 40px; background: inherit; border-radius: 6px; cursor: pointer; display: none;">
+              <img src="assets/images/bin.svg" alt="delete" style="width: 24px; height: 24px;">
             </button>
           </div>
           <div id="canvasContainer" style="position: relative;">
@@ -821,7 +854,7 @@ $currentConfig = [
 
   <div id="deleteImageModal" class="modal-overlay" style="display:none;">
     <div class="modal-content">
-      <p>Вы уверены, что хотите удалить картинку?</p>
+      <p>Вы уверены, что хотите удалить видео?</p>
       <div class="modal-actions">
         <button id="confirmImageDeleteBtn" class="modal-confirm">Да</button>
         <button id="cancelImageDeleteBtn" class="modal-cancel">Нет</button>
@@ -834,5 +867,32 @@ $currentConfig = [
     window.adminConfig = <?php echo json_encode($currentConfig, JSON_UNESCAPED_SLASHES); ?>;
   </script>
   <script src="dist/js/admin.bundle.js"></script>
+  <script>
+    document.getElementById('templateList').addEventListener('click', function(e) {
+      var btn = e.target.closest('.tg-access-btn');
+      if (!btn) return;
+      e.stopPropagation();
+      var id = btn.dataset.id;
+      var isTg = btn.dataset.tg === '1';
+      var action = isTg ? 'disable_tg_access' : 'enable_tg_access';
+      btn.disabled = true;
+      fetch(window.location.pathname, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: 'action=' + action + '&template_id=' + id
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.success) {
+          var newTg = !isTg;
+          btn.dataset.tg = newTg ? '1' : '0';
+          btn.classList.toggle('tg-enabled', newTg);
+          btn.title = newTg ? 'Убрать из ТГ' : 'Залить в ТГ';
+        }
+      })
+      .catch(function() {})
+      .finally(function() { btn.disabled = false; });
+    });
+  </script>
 </body>
 </html>

@@ -2,3 +2,8 @@
 vendor/
 node_modules/
 public/uploads/
+public/logs/
+public/outputs/
+*.log
+*.pid
+public/admin copy.php

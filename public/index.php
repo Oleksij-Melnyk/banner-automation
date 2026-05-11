@@ -139,33 +139,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
         gap: 20px;
     }
     
-    .video-size-toggle {
-        display: flex;
-        gap: 10px;
-    }
-    
-    .size-toggle-btn {
-        padding: 8px 16px;
-        border: 2px solid #ccc;
-        background: white;
-        color: #666;
-        border-radius: 6px;
-        cursor: pointer;
-        font-weight: bold;
-        font-size: 14px;
-        transition: all 0.2s ease;
-    }
-    
-    .size-toggle-btn:hover {
-        border-color: #0F917E;
-        color: #0F917E;
-    }
-    
-    .size-toggle-btn.active {
-        border: 2px solid #0F917E;
-        background: #0F917E;
-        color: white;
-    }
     
     .display-mode-buttons {
         display: flex;
@@ -220,15 +193,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
       <div class="preview-panel">
         <div class="display-mode-selector">
           <div class="all-controls-row">
-            <!-- Video Size Toggle Buttons -->
-            <div class="video-size-toggle">
-              <button type="button" class="size-toggle-btn active" data-size="1x1">
-                1×1
-              </button>
-              <button type="button" class="size-toggle-btn" data-size="9x16">
-                9×16
-              </button>
-            </div>
             <div class="display-mode-buttons">
               <span data-i18n="display_mode">Режим отображения</span>
               <button id="oneImageBtn" class="display-mode-button selected">
@@ -276,5 +240,6 @@ if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQU
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="dist/js/app.bundle.js"></script>
+  <script src="dist/js/zip_override.bundle.js?v=2"></script>
 </body>
 </html>

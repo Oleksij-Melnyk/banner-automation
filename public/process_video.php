@@ -150,8 +150,15 @@ try {
     $centerX = $positionX;
     $centerY = $positionY;
     
-    // Размер шрифта тоже используем как есть, без масштабирования
+    // Применяем масштабирование шрифта в зависимости от длины текста
     $fontSize = max(10, (int)$textSize);
+    
+    // Если длина текста больше 6 символов, уменьшаем размер на 2 за каждый символ после 6-го
+    $textLength = mb_strlen($promoText, 'UTF-8');
+    if ($textLength > 6) {
+        $fontSize = $fontSize - 2 * ($textLength - 6);
+        $fontSize = max(10, $fontSize); // Минимальный размер 10px
+    }
 
     // Отладочная информация
     error_log('[process_video] Using coordinates as-is: video=' . $videoW . 'x' . $videoH . ', center=' . $centerX . ',' . $centerY . ', original_pos=' . $positionX . ',' . $positionY);
@@ -216,19 +223,8 @@ try {
     file_put_contents($textFile, $promoText);
     $textFileEsc = escapeFilterPath($textFile);
 
-    // Рассчитываем ширину области текста - используем половину ширины видео
-    $halfBoxW = (int)round($videoW / 2);
     $cxStr = number_format($centerX, 2, '.', '');
     $cyStr = number_format($centerY, 2, '.', '');
-
-    if ($textAlignment === 'left') {
-        $xExpr = '(' . $cxStr . ') - ' . $halfBoxW;
-    } elseif ($textAlignment === 'right') {
-        $xExpr = '(' . $cxStr . ') + ' . $halfBoxW . ' - text_w';
-    } else {
-        $xExpr = '(' . $cxStr . ') - (text_w/2)';
-    }
-    $yExpr = '(' . $cyStr . ') - (text_h/2)';
 
     // Добавляем условие для временного отображения текста
     $timeCondition = '';
@@ -242,15 +238,140 @@ try {
             $timeCondition = ":enable='lte(t," . $promoEnd . ")'";
         }
     }
-    
-    $filter = "drawtext=textfile='" . $textFileEsc . "':fontsize=" . $fontSize . ":fontcolor=" . $fontColor . $fontNamePart . $fontFilePart . ":x=" . $xExpr . ":y=" . $yExpr . ":reload=0" . $timeCondition;
 
-    $cmd = sprintf('"%s" -y -i "%s" -vf "%s,format=yuv420p" -c:a copy -movflags +faststart "%s" 2>&1',
-        $ffmpegPath,
-        $fullVideoPath,
-        $filter,
-        $outFileMp4 = tempnam($tmpDir, 'promo_vid_') . '.mp4'
-    );
+    $logsDir = __DIR__ . '/logs';
+    if (!is_dir($logsDir)) {
+        @mkdir($logsDir, 0755, true);
+    }
+    $progressFile = $logsDir . '/ffmpeg_process_' . uniqid('', true) . '.progress';
+    @unlink($progressFile);
+    $progressEsc = str_replace('\\', '/', $progressFile);
+
+    $skewEps = 0.01;
+    $encOpts = '-c:v libx264 -preset veryfast -crf 23 -profile:v high -pix_fmt yuv420p -movflags +faststart -c:a copy';
+    $outFileMp4 = tempnam($tmpDir, 'promo_vid_') . '.mp4';
+
+    if (abs($skewAngle) < $skewEps) {
+        $halfBoxW = 225;
+        if ($textAlignment === 'left') {
+            $xExpr = '(' . $cxStr . ') - ' . $halfBoxW;
+        } elseif ($textAlignment === 'right') {
+            $xExpr = '(' . $cxStr . ') + ' . $halfBoxW . ' - text_w';
+        } else {
+            $xExpr = '(' . $cxStr . ') - (text_w/2)';
+        }
+        $yExpr = '(' . $cyStr . ') - (text_h/2)';
+        error_log('[process_video] xExpr for alignment ' . $textAlignment . ': ' . $xExpr);
+        error_log('[process_video] Text alignment: ' . $textAlignment . ', halfBoxW: ' . $halfBoxW . ' (fixed width like in admin)');
+
+        $vf = "drawtext=textfile='" . $textFileEsc . "':fontsize=" . $fontSize . ":fontcolor=" . $fontColor . $fontNamePart . $fontFilePart . ":x=" . $xExpr . ":y=" . $yExpr . ":reload=0" . $timeCondition . ",format=yuv420p";
+        error_log('[process_video] Final vf: ' . $vf);
+
+        $cmd = sprintf(
+            '"%s" -y -progress "%s" -nostats -i "%s" -vf "%s" -map 0:v -map 0:a? %s "%s" 2>&1',
+            $ffmpegPath,
+            $progressEsc,
+            $fullVideoPath,
+            $vf,
+            $encOpts,
+            $outFileMp4
+        );
+    } else {
+        $boxW = 450;
+        $boxH = 120;
+        if ($textAlignment === 'left') {
+            $layerXExpr = '0';
+        } elseif ($textAlignment === 'right') {
+            $layerXExpr = $boxW . ' - text_w';
+        } else {
+            $layerXExpr = '(' . $boxW . ' - text_w)/2';
+        }
+        $layerYExpr = '(' . $boxH . ' - text_h)/2';
+        error_log('[process_video] layer text x for alignment ' . $textAlignment . ': ' . $layerXExpr);
+        error_log('[process_video] Text alignment: ' . $textAlignment . ', halfBoxW: ' . ((int)($boxW / 2)) . ' (fixed width like in admin)');
+
+        $angleDeg = -$skewAngle;
+        $angleRad = number_format($angleDeg * M_PI / 180, 8, '.', '');
+
+        $drawtextFilter = "drawtext=textfile='" . $textFileEsc . "':fontsize=" . $fontSize . ":fontcolor=" . $fontColor . $fontNamePart . $fontFilePart . ":x=" . $layerXExpr . ":y=" . $layerYExpr . ":reload=0";
+
+        // Generate transparent text PNG via PHP GD (guaranteed alpha support)
+        $textImgFile = tempnam($tmpDir, 'promo_img_') . '.png';
+        $textImgEsc = str_replace('\\', '/', $textImgFile);
+
+        if (function_exists('imagecreatetruecolor') && $fontFile && is_file($fontFile)) {
+            $gdR = hexdec(substr($hex, 0, 2));
+            $gdG = hexdec(substr($hex, 2, 2));
+            $gdB = hexdec(substr($hex, 4, 2));
+            $gdSize = max(8, (int)round($fontSize * 0.75));
+
+            // Use imagettftext angle directly — avoids imagerotate transparency bug
+            $bbox = imagettfbbox($gdSize, -$angleDeg, $fontFile, $promoText);
+            $xs = [$bbox[0], $bbox[2], $bbox[4], $bbox[6]];
+            $ys = [$bbox[1], $bbox[3], $bbox[5], $bbox[7]];
+            $bboxMinX = min($xs); $bboxMaxX = max($xs);
+            $bboxMinY = min($ys); $bboxMaxY = max($ys);
+            $canvasW = max(1, $bboxMaxX - $bboxMinX + 2);
+            $canvasH = max(1, $bboxMaxY - $bboxMinY + 2);
+
+            $canvas = imagecreatetruecolor($canvasW, $canvasH);
+            imagealphablending($canvas, false);
+            imagesavealpha($canvas, true);
+            $transparent = imagecolorallocatealpha($canvas, 0, 0, 0, 127);
+            imagefill($canvas, 0, 0, $transparent);
+            imagealphablending($canvas, true);
+
+            $fontColorGD = imagecolorallocate($canvas, $gdR, $gdG, $gdB);
+            imagettftext($canvas, $gdSize, -$angleDeg, 1 - $bboxMinX, 1 - $bboxMinY, $fontColorGD, $fontFile, $promoText);
+
+            imagesavealpha($canvas, true);
+            imagepng($canvas, $textImgFile);
+            imagedestroy($canvas);
+            error_log('[process_video] generated text PNG via GD+imagettftext angle');
+        } else {
+            // ImageMagick fallback
+            $gravityMap = ['left' => 'West', 'right' => 'East'];
+            $gravity = $gravityMap[$textAlignment] ?? 'Center';
+            $fillColor = '#' . $hex;
+            $fontArg = ($fontFile && is_file($fontFile)) ? '-font ' . escapeshellarg($fontFile) : '';
+            $cmdConvert = sprintf(
+                'convert -size %dx%d xc:transparent %s -pointsize %d -fill %s -gravity %s -annotate 0 %s -background transparent -rotate %.4f %s 2>&1',
+                $boxW, $boxH,
+                $fontArg, $fontSize,
+                escapeshellarg($fillColor),
+                $gravity,
+                escapeshellarg($promoText),
+                $angleDeg,
+                escapeshellarg($textImgFile)
+            );
+            error_log('[process_video] generating text PNG via ImageMagick: ' . $cmdConvert);
+            $convOut = []; $convRet = 0;
+            @exec($cmdConvert, $convOut, $convRet);
+            if ($convRet !== 0 || !is_file($textImgFile)) {
+                error_log('[process_video] ImageMagick failed: ' . implode("\n", $convOut));
+                @unlink($textFile);
+                throw new Exception('Neither PHP GD nor ImageMagick available. Run: sudo apt-get install php-gd');
+            }
+            error_log('[process_video] generated text PNG via ImageMagick');
+        }
+
+        $overlayX = '(' . $cxStr . ') - overlay_w/2';
+        $overlayY = '(' . $cyStr . ') - overlay_h/2';
+
+        $filterComplex = "[0:v][1:v]overlay=x=" . $overlayX . ":y=" . $overlayY . $timeCondition . "[vout]";
+        error_log('[process_video] Final filter_complex: ' . $filterComplex);
+
+        $cmd = sprintf(
+            '"%s" -y -progress "%s" -nostats -i "%s" -i "%s" -filter_complex "%s" -map "[vout]" -map 0:a? %s "%s" 2>&1',
+            $ffmpegPath,
+            $progressEsc,
+            $fullVideoPath,
+            $textImgEsc,
+            $filterComplex,
+            $encOpts,
+            $outFileMp4
+        );
+    }
     $cmd = str_replace('\"', '"', $cmd);
     error_log('[process_video] ffmpeg: ' . $cmd);
     $output = [];
@@ -258,6 +379,7 @@ try {
     @exec($cmd, $output, $ret);
 
     @unlink($textFile);
+    if (isset($textImgFile)) { @unlink($textImgFile); }
 
     if ($ret !== 0 || !is_file($outFileMp4)) {
         error_log('[process_video] ffmpeg failed, code=' . $ret . ', out=' . implode("\n", $output));
